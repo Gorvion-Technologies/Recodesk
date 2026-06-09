@@ -1,0 +1,93 @@
+// RecoDesk POC schema
+// Covers: Users (Admin/Supervisor/Collector), Customers, Collections.
+// Retention/Salary, follow-ups, multi-provider deferred to full build.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  COLLECTOR
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  fullName     String
+  role         Role
+
+  // Hierarchy: a Collector reports to a Supervisor
+  supervisorId String?
+  supervisor   User?    @relation("SupervisorCollectors", fields: [supervisorId], references: [id])
+  collectors   User[]   @relation("SupervisorCollectors")
+
+  // Customer assignments (a Customer may be assigned to a Supervisor and a Collector)
+  customersAsSupervisor Customer[] @relation("SupervisorCustomers")
+  customersAsCollector  Customer[] @relation("CollectorCustomers")
+
+  // Collections performed by this user
+  collections  Collection[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([role])
+  @@index([supervisorId])
+}
+
+model Customer {
+  id                 String   @id @default(cuid())
+  customerName       String
+  mobileNumber       String
+  address            String
+  loanAccountNumber  String   @unique
+  originalLoanAmount Decimal  @db.Decimal(12, 2)
+  remarks            String?
+
+  // Assignment chain
+  supervisorId String?
+  supervisor   User?   @relation("SupervisorCustomers", fields: [supervisorId], references: [id])
+  collectorId  String?
+  collector    User?   @relation("CollectorCustomers", fields: [collectorId], references: [id])
+
+  collections  Collection[]
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([supervisorId])
+  @@index([collectorId])
+}
+
+model Collection {
+  id            String      @id @default(cuid())
+  customerId    String
+  customer      Customer    @relation(fields: [customerId], references: [id])
+  collectedById String
+  collectedBy   User        @relation(fields: [collectedById], references: [id])
+
+  amount        Decimal     @db.Decimal(12, 2)
+  paymentMode   PaymentMode
+  screenshotUrl String?
+  remarks       String?
+
+  collectedAt   DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+
+  @@index([customerId])
+  @@index([collectedById])
+  @@index([collectedAt])
+}
