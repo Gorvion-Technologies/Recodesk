@@ -51,13 +51,43 @@ Out of scope for POC: Retention/Salary module, advanced reports, charts, follow-
 
 ## Getting Started
 
-> Setup steps will be added as each app is scaffolded.
+### Prerequisites
+- Node.js 18+ / npm 9+
+- Docker Desktop (for PostgreSQL) — see [docs/DB-Setup.md](docs/DB-Setup.md)
+
+### Quickstart
+
+```bash
+# 1. Install all workspace dependencies
+npm install
+
+# 2. Start PostgreSQL + pgAdmin (run Docker Desktop first)
+docker compose up -d
+
+# 3. Configure backend env
+cd apps/backend
+cp .env.example .env
+# Change JWT_SECRET to any random 16+ char string. DATABASE_URL already matches Docker.
+
+# 4. Run migrations and seed default users
+npm run prisma:migrate
+npm run db:seed
+
+# 5. Start backend (from apps/backend)
+npm run dev
+```
+
+Backend will be live at `http://localhost:4000`. Verify with `GET /health`.
+
+**Default users (POC only):** `admin` / `supervisor1` / `collector1` — password `password123` for all.
 
 ## Status
 
 - [x] Repository initialized
-- [ ] Backend scaffolding
-- [ ] Database schema
+- [x] Backend scaffolding
+- [x] Database schema (Prisma)
+- [x] Docker Postgres setup
+- [ ] Backend route implementations (auth done, rest stubbed)
 - [ ] Web admin panel scaffolding
 - [ ] Mobile app scaffolding
-- [ ] POC features
+- [ ] POC features end-to-end
