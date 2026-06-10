@@ -1,3 +1,7 @@
+// IMPORTANT: import 'express-async-errors' before any route module so the
+// patch is applied. Without it, throwing inside an async handler crashes the
+// process instead of being routed to errorHandler.
+import 'express-async-errors';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';

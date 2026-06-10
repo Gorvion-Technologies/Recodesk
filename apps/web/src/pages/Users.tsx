@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
-import { createUser, listUsers, type CreateUserInput } from '../api/users';
+import { createUser, deleteUser, listUsers, type CreateUserInput } from '../api/users';
 import { apiErrorMessage } from '../api/client';
 import { Modal } from '../components/Modal';
 import { formatDate } from '../lib/format';
@@ -11,6 +11,7 @@ import type { Role, User } from '../types';
 export function UsersPage() {
   const { user } = useAuth();
   const [openCreate, setOpenCreate] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [filterRole, setFilterRole] = useState<Role | 'ALL'>('ALL');
 
   const queryRole = filterRole === 'ALL' ? undefined : filterRole;
@@ -72,14 +73,29 @@ export function UsersPage() {
         </div>
       )}
 
-      {users && <UsersTable users={users} />}
+      {users && (
+        <UsersTable
+          users={users}
+          onDelete={user.role === 'ADMIN' ? (u) => setDeleteTarget(u) : undefined}
+        />
+      )}
 
       <CreateUserModal open={openCreate} onClose={() => setOpenCreate(false)} />
+
+      {deleteTarget && (
+        <DeleteUserModal user={deleteTarget} onClose={() => setDeleteTarget(null)} />
+      )}
     </div>
   );
 }
 
-function UsersTable({ users }: { users: User[] }) {
+function UsersTable({
+  users,
+  onDelete,
+}: {
+  users: User[];
+  onDelete?: (user: User) => void;
+}) {
   if (users.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
@@ -96,6 +112,7 @@ function UsersTable({ users }: { users: User[] }) {
             <th className="px-4 py-2">Username</th>
             <th className="px-4 py-2">Role</th>
             <th className="px-4 py-2">Created</th>
+            {onDelete && <th className="px-4 py-2"></th>}
           </tr>
         </thead>
         <tbody>
@@ -109,11 +126,72 @@ function UsersTable({ users }: { users: User[] }) {
                 </span>
               </td>
               <td className="px-4 py-2 text-slate-600">{formatDate(u.createdAt)}</td>
+              {onDelete && (
+                <td className="px-4 py-2 text-right">
+                  {u.role !== 'ADMIN' && (
+                    <button
+                      type="button"
+                      onClick={() => onDelete(u)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 size={14} /> Delete
+                    </button>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+function DeleteUserModal({ user, onClose }: { user: User; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: () => deleteUser(user.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      onClose();
+    },
+    onError: (err) => setError(apiErrorMessage(err)),
+  });
+
+  return (
+    <Modal open onClose={onClose} title={`Delete ${user.fullName}?`}>
+      <div className="space-y-4">
+        <p className="text-sm text-slate-600">
+          This permanently removes <span className="font-medium text-slate-900">{user.fullName}</span>{' '}
+          ({user.role.toLowerCase()}). Deletion is blocked if they have any team members,
+          assigned customers, or recorded collections.
+        </p>
+
+        {error && (
+          <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className={btnSecondary}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              mutation.mutate();
+            }}
+            disabled={mutation.isPending}
+            className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white shadow-sm hover:bg-red-700 disabled:opacity-60"
+          >
+            {mutation.isPending ? 'Deleting...' : 'Delete user'}
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

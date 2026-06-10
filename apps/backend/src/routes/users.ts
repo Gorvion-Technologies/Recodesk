@@ -97,3 +97,47 @@ usersRouter.get('/:id', requireAuth, requireRole(Role.ADMIN), async (req, res) =
   if (!user) throw new HttpError(404, 'User not found');
   res.json(user);
 });
+
+// DELETE /api/users/:id  (Admin only)
+// Blocks deletion when there are dependent records to keep financial history intact.
+// The admin needs to reassign first.
+usersRouter.delete('/:id', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
+  const id = req.params.id;
+  const user = await prisma.user.findUnique({ where: { id } });
+  if (!user) throw new HttpError(404, 'User not found');
+  if (user.role === Role.ADMIN) {
+    throw new HttpError(400, 'Admin users cannot be deleted');
+  }
+
+  const [collectorsCount, supervisedCustomersCount, collectedCustomersCount, collectionsCount] =
+    await Promise.all([
+      prisma.user.count({ where: { supervisorId: id } }),
+      prisma.customer.count({ where: { supervisorId: id } }),
+      prisma.customer.count({ where: { collectorId: id } }),
+      prisma.collection.count({ where: { collectedById: id } }),
+    ]);
+
+  const blockers: string[] = [];
+  if (collectorsCount > 0) {
+    blockers.push(`${collectorsCount} collector(s) reporting to this supervisor`);
+  }
+  if (supervisedCustomersCount > 0) {
+    blockers.push(`${supervisedCustomersCount} customer(s) assigned as supervisor`);
+  }
+  if (collectedCustomersCount > 0) {
+    blockers.push(`${collectedCustomersCount} customer(s) assigned as collector`);
+  }
+  if (collectionsCount > 0) {
+    blockers.push(`${collectionsCount} collection record(s) (cannot be removed for audit)`);
+  }
+
+  if (blockers.length > 0) {
+    throw new HttpError(
+      409,
+      `Cannot delete ${user.fullName}: ${blockers.join('; ')}. Reassign or resolve these first.`
+    );
+  }
+
+  await prisma.user.delete({ where: { id } });
+  res.status(204).send();
+});

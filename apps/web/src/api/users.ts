@@ -20,3 +20,7 @@ export async function createUser(input: CreateUserInput): Promise<User> {
   const { data } = await apiClient.post<User>('/users', input);
   return data;
 }
+
+export async function deleteUser(id: string): Promise<void> {
+  await apiClient.delete(`/users/${id}`);
+}
