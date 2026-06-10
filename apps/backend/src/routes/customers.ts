@@ -96,7 +96,7 @@ customersRouter.get('/', requireAuth, async (req, res) => {
   const customers = await prisma.customer.findMany({
     where,
     include: {
-      collections: { select: { amount: true } },
+      collections: { select: { amount: true, status: true } },
       supervisor: { select: { id: true, fullName: true } },
       collector: { select: { id: true, fullName: true } },
     },
@@ -139,7 +139,7 @@ customersRouter.get('/:id', requireAuth, async (req, res) => {
   const summary = summarize({
     id: customer.id,
     originalLoanAmount: customer.originalLoanAmount,
-    collections: customer.collections.map((c) => ({ amount: c.amount })),
+    collections: customer.collections.map((c) => ({ amount: c.amount, status: c.status })),
   });
 
   res.json({ ...customer, ...summary });

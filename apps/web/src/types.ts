@@ -1,6 +1,7 @@
 export type Role = 'ADMIN' | 'SUPERVISOR' | 'COLLECTOR';
 export type PaymentMode = 'CASH' | 'UPI';
 export type Product = 'HDFC' | 'HERO' | 'CWC' | 'OTHERS';
+export type CollectionStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export const PRODUCTS: Product[] = ['HDFC', 'HERO', 'CWC', 'OTHERS'];
 
@@ -25,6 +26,7 @@ export interface CustomerSummary {
   originalLoanAmount: string;
   totalCollected: string;
   pendingAmount: string;
+  pendingApproval: string;
   product: Product;
   location: string | null;
   remarks: string | null;
@@ -44,16 +46,27 @@ export interface CollectionRecord {
   paymentMode: PaymentMode;
   screenshotUrl: string | null;
   remarks: string | null;
+  status: CollectionStatus;
+  reviewedAt: string | null;
+  reviewerNote: string | null;
   collectedAt: string;
   createdAt: string;
   collectedBy: { id: string; fullName: string; role: Role };
-  customer: { id: string; customerName: string; loanAccountNumber: string };
+  customer: {
+    id: string;
+    customerName: string;
+    loanAccountNumber: string;
+    product?: Product;
+    location?: string | null;
+    supervisor?: { id: string; fullName: string } | null;
+  };
 }
 
 export interface AdminDashboard {
   totalCustomers: number;
   totalOutstanding: string;
   todaysCollection: string;
+  pendingApprovalsCount: number;
   recentCollections: CollectionRecord[];
 }
 

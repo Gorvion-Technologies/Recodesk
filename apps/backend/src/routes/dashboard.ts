@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { Prisma, Role } from '@prisma/client';
+import { CollectionStatus, Prisma, Role } from '@prisma/client';
 import { prisma } from '../db/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { totalOutstandingAcrossCustomers } from '../utils/pending';
@@ -12,9 +12,11 @@ function startOfToday(): Date {
   return d;
 }
 
+// Aggregates count only APPROVED collections so PENDING UPI submissions
+// don't inflate the numbers before Admin reviews them.
 async function sumCollections(where: Prisma.CollectionWhereInput): Promise<string> {
   const result = await prisma.collection.aggregate({
-    where,
+    where: { ...where, status: CollectionStatus.APPROVED },
     _sum: { amount: true },
   });
   return (result._sum.amount ?? new Prisma.Decimal(0)).toFixed(2);
@@ -24,24 +26,27 @@ async function sumCollections(where: Prisma.CollectionWhereInput): Promise<strin
 dashboardRouter.get('/admin', requireAuth, requireRole(Role.ADMIN), async (_req, res) => {
   const todayStart = startOfToday();
 
-  const [totalCustomers, todaysCollection, totalOutstanding, recent] = await Promise.all([
-    prisma.customer.count(),
-    sumCollections({ collectedAt: { gte: todayStart } }),
-    totalOutstandingAcrossCustomers(),
-    prisma.collection.findMany({
-      orderBy: { collectedAt: 'desc' },
-      take: 10,
-      include: {
-        collectedBy: { select: { id: true, fullName: true, role: true } },
-        customer: { select: { id: true, customerName: true, loanAccountNumber: true } },
-      },
-    }),
-  ]);
+  const [totalCustomers, todaysCollection, totalOutstanding, pendingApprovalsCount, recent] =
+    await Promise.all([
+      prisma.customer.count(),
+      sumCollections({ collectedAt: { gte: todayStart } }),
+      totalOutstandingAcrossCustomers(),
+      prisma.collection.count({ where: { status: CollectionStatus.PENDING } }),
+      prisma.collection.findMany({
+        orderBy: { collectedAt: 'desc' },
+        take: 10,
+        include: {
+          collectedBy: { select: { id: true, fullName: true, role: true } },
+          customer: { select: { id: true, customerName: true, loanAccountNumber: true } },
+        },
+      }),
+    ]);
 
   res.json({
     totalCustomers,
     totalOutstanding,
     todaysCollection,
+    pendingApprovalsCount,
     recentCollections: recent,
   });
 });

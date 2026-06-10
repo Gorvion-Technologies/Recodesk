@@ -29,6 +29,12 @@ enum Product {
   OTHERS
 }
 
+enum CollectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id           String   @id @default(cuid())
   username     String   @unique
@@ -83,21 +89,28 @@ model Customer {
 }
 
 model Collection {
-  id            String      @id @default(cuid())
+  id            String           @id @default(cuid())
   customerId    String
-  customer      Customer    @relation(fields: [customerId], references: [id])
+  customer      Customer         @relation(fields: [customerId], references: [id])
   collectedById String
-  collectedBy   User        @relation(fields: [collectedById], references: [id])
+  collectedBy   User             @relation(fields: [collectedById], references: [id])
 
-  amount        Decimal     @db.Decimal(12, 2)
+  amount        Decimal          @db.Decimal(12, 2)
   paymentMode   PaymentMode
   screenshotUrl String?
   remarks       String?
 
-  collectedAt   DateTime    @default(now())
-  createdAt     DateTime    @default(now())
+  // UPI collections require admin approval before they count.
+  // Cash collections are auto-approved at create time.
+  status        CollectionStatus @default(APPROVED)
+  reviewedAt    DateTime?
+  reviewerNote  String?
+
+  collectedAt   DateTime         @default(now())
+  createdAt     DateTime         @default(now())
 
   @@index([customerId])
   @@index([collectedById])
   @@index([collectedAt])
+  @@index([status])
 }

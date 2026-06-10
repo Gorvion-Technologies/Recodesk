@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { CollectionRecord, PaymentMode } from '../types';
+import type { CollectionRecord, CollectionStatus, PaymentMode } from '../types';
 
 export interface CreateCollectionInput {
   customerId: string;
@@ -9,9 +9,21 @@ export interface CreateCollectionInput {
   screenshot?: File;
 }
 
-export async function listCollections(customerId?: string): Promise<CollectionRecord[]> {
+export interface CollectionFilters {
+  customerId?: string;
+  status?: CollectionStatus;
+  supervisorId?: string;
+  collectorId?: string;
+}
+
+export async function listCollections(filters: CollectionFilters = {}): Promise<CollectionRecord[]> {
+  const params: Record<string, string> = {};
+  if (filters.customerId) params.customerId = filters.customerId;
+  if (filters.status) params.status = filters.status;
+  if (filters.supervisorId) params.supervisorId = filters.supervisorId;
+  if (filters.collectorId) params.collectorId = filters.collectorId;
   const { data } = await apiClient.get<CollectionRecord[]>('/collections', {
-    params: customerId ? { customerId } : undefined,
+    params: Object.keys(params).length ? params : undefined,
   });
   return data;
 }
@@ -27,5 +39,15 @@ export async function createCollection(input: CreateCollectionInput): Promise<Co
   const { data } = await apiClient.post<CollectionRecord>('/collections', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
+  return data;
+}
+
+export async function approveCollection(id: string, note?: string): Promise<CollectionRecord> {
+  const { data } = await apiClient.patch<CollectionRecord>(`/collections/${id}/approve`, { note });
+  return data;
+}
+
+export async function rejectCollection(id: string, note?: string): Promise<CollectionRecord> {
+  const { data } = await apiClient.patch<CollectionRecord>(`/collections/${id}/reject`, { note });
   return data;
 }

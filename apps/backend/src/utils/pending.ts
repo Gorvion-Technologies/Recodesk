@@ -1,20 +1,29 @@
-import { Prisma } from '@prisma/client';
+import { CollectionStatus, Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma';
 
 export interface CustomerWithCollections {
   id: string;
   originalLoanAmount: Prisma.Decimal;
-  collections: { amount: Prisma.Decimal }[];
+  // Pass APPROVED + PENDING here so the summary can report both totals.
+  collections: { amount: Prisma.Decimal; status: CollectionStatus }[];
 }
 
 export interface AmountSummary {
   originalLoanAmount: string;
-  totalCollected: string;
-  pendingAmount: string;
+  totalCollected: string;     // APPROVED only
+  pendingAmount: string;       // originalLoan - APPROVED total
+  pendingApproval: string;     // sum of PENDING collections (awaiting Admin review)
 }
 
 export function summarize(customer: CustomerWithCollections): AmountSummary {
-  const totalCollected = customer.collections.reduce(
+  const approved = customer.collections.filter((c) => c.status === CollectionStatus.APPROVED);
+  const pendingReview = customer.collections.filter((c) => c.status === CollectionStatus.PENDING);
+
+  const totalCollected = approved.reduce(
+    (sum, c) => sum.plus(c.amount),
+    new Prisma.Decimal(0)
+  );
+  const pendingApprovalTotal = pendingReview.reduce(
     (sum, c) => sum.plus(c.amount),
     new Prisma.Decimal(0)
   );
@@ -24,6 +33,7 @@ export function summarize(customer: CustomerWithCollections): AmountSummary {
     originalLoanAmount: customer.originalLoanAmount.toFixed(2),
     totalCollected: totalCollected.toFixed(2),
     pendingAmount: pending.toFixed(2),
+    pendingApproval: pendingApprovalTotal.toFixed(2),
   };
 }
 
@@ -34,7 +44,10 @@ export async function totalOutstandingAcrossCustomers(customerIds?: string[]): P
     where,
     select: {
       originalLoanAmount: true,
-      collections: { select: { amount: true } },
+      collections: {
+        where: { status: CollectionStatus.APPROVED },
+        select: { amount: true },
+      },
     },
   });
 
