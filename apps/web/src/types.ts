@@ -62,24 +62,37 @@ export interface CollectionRecord {
   };
 }
 
+export type DashboardRange = 'today' | 'week' | 'month' | 'all';
+
 export interface AdminDashboard {
+  range: DashboardRange;
   totalCustomers: number;
   totalOutstanding: string;
   todaysCollection: string;
+  rangeCollection: string;
   pendingApprovalsCount: number;
   recentCollections: CollectionRecord[];
 }
 
 export interface SupervisorDashboard {
+  range: DashboardRange;
   assignedCustomers: number;
   todaysCollection: string;
+  rangeCollection: string;
   teamCollectionsTotal: string;
   pendingRecovery: string;
 }
 
 export interface CollectorDashboard {
+  range: DashboardRange;
   assignedCustomers: number;
   todaysCollection: string;
+  rangeCollection: string;
   totalRecovery: string;
   pendingRecovery: string;
+}
+
+export interface MonthlySeries {
+  months: number;
+  series: { month: string; amount: string }[];
 }

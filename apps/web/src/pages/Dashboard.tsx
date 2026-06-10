@@ -2,9 +2,19 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { UserSquare, IndianRupee, TrendingDown, Clock, Image as ImageIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useAuth } from '../auth/AuthContext';
 import {
   fetchAdminDashboard,
+  fetchAdminMonthly,
   fetchCollectorDashboard,
   fetchSupervisorDashboard,
 } from '../api/dashboard';
@@ -12,42 +22,98 @@ import { formatDateTime, formatMoney } from '../lib/format';
 import { apiErrorMessage } from '../api/client';
 import { StatusBadge } from '../components/StatusBadge';
 import { ScreenshotPreview } from '../components/ScreenshotPreview';
-import type { CollectionRecord } from '../types';
+import type { CollectionRecord, DashboardRange } from '../types';
+
+const RANGE_OPTIONS: { value: DashboardRange; label: string }[] = [
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: 'Last 7 days' },
+  { value: 'month', label: 'This month' },
+  { value: 'all', label: 'All time' },
+];
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const [range, setRange] = useState<DashboardRange>('today');
+
   if (!user) return null;
 
   return (
     <div>
-      <h1 className="mb-1 text-2xl font-semibold text-slate-900">Dashboard</h1>
-      <p className="mb-6 text-sm text-slate-500">
-        Welcome back, {user.fullName}. Here&apos;s a snapshot of activity.
-      </p>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Dashboard</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Welcome back, {user.fullName}. Here&apos;s a snapshot of activity.
+          </p>
+        </div>
+        <RangeChips value={range} onChange={setRange} />
+      </div>
 
-      {user.role === 'ADMIN' && <AdminDashboard />}
-      {user.role === 'SUPERVISOR' && <SupervisorDashboard />}
-      {user.role === 'COLLECTOR' && <CollectorDashboard />}
+      {user.role === 'ADMIN' && <AdminDashboard range={range} />}
+      {user.role === 'SUPERVISOR' && <SupervisorDashboard range={range} />}
+      {user.role === 'COLLECTOR' && <CollectorDashboard range={range} />}
     </div>
   );
 }
 
-function AdminDashboard() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['dashboard', 'admin'],
-    queryFn: fetchAdminDashboard,
+function RangeChips({
+  value,
+  onChange,
+}: {
+  value: DashboardRange;
+  onChange: (r: DashboardRange) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+      {RANGE_OPTIONS.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          onClick={() => onChange(opt.value)}
+          className={
+            'rounded-md px-3 py-1.5 text-xs font-medium transition-colors ' +
+            (value === opt.value
+              ? 'bg-brand-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')
+          }
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function rangeLabel(range: DashboardRange): string {
+  return RANGE_OPTIONS.find((o) => o.value === range)?.label ?? range;
+}
+
+function AdminDashboard({ range }: { range: DashboardRange }) {
+  const dashboard = useQuery({
+    queryKey: ['dashboard', 'admin', range],
+    queryFn: () => fetchAdminDashboard(range),
+  });
+  const monthly = useQuery({
+    queryKey: ['dashboard', 'admin', 'monthly', 12],
+    queryFn: () => fetchAdminMonthly(12),
   });
 
-  if (isLoading) return <Skeleton />;
-  if (error) return <ErrorBox message={apiErrorMessage(error)} />;
-  if (!data) return null;
+  if (dashboard.isLoading) return <Skeleton />;
+  if (dashboard.error) return <ErrorBox message={apiErrorMessage(dashboard.error)} />;
+  if (!dashboard.data) return null;
+
+  const data = dashboard.data;
 
   return (
     <div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={<UserSquare size={18} />} label="Total Customers" value={data.totalCustomers.toString()} />
         <StatCard icon={<TrendingDown size={18} />} label="Total Outstanding" value={formatMoney(data.totalOutstanding)} />
-        <StatCard icon={<IndianRupee size={18} />} label="Today's Collection" value={formatMoney(data.todaysCollection)} />
+        <StatCard
+          icon={<IndianRupee size={18} />}
+          label={`Collection (${rangeLabel(range)})`}
+          value={formatMoney(data.rangeCollection)}
+        />
         <StatCard
           icon={<Clock size={18} />}
           label="Awaiting Approval"
@@ -56,16 +122,60 @@ function AdminDashboard() {
         />
       </div>
 
+      <div className="mt-8 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="mb-3 text-base font-semibold text-slate-900">Monthly Collections (last 12 months)</h2>
+        {monthly.isLoading ? (
+          <div className="h-64 animate-pulse rounded-md bg-slate-100" />
+        ) : monthly.error ? (
+          <ErrorBox message={apiErrorMessage(monthly.error)} />
+        ) : monthly.data ? (
+          <MonthlyChart series={monthly.data.series} />
+        ) : null}
+      </div>
+
       <h2 className="mt-8 mb-3 text-base font-semibold text-slate-900">Recent Collections</h2>
       <RecentCollectionsTable items={data.recentCollections} />
     </div>
   );
 }
 
-function SupervisorDashboard() {
+function MonthlyChart({ series }: { series: { month: string; amount: string }[] }) {
+  const data = series.map((s) => ({
+    month: s.month.slice(5) + '/' + s.month.slice(2, 4), // 'MM/YY'
+    amount: Number(s.amount),
+  }));
+  return (
+    <div className="h-64 w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+          <XAxis dataKey="month" stroke="#64748b" fontSize={12} />
+          <YAxis
+            stroke="#64748b"
+            fontSize={12}
+            tickFormatter={(v) => {
+              if (v >= 100000) return `${(v / 100000).toFixed(1)}L`;
+              if (v >= 1000) return `${(v / 1000).toFixed(0)}k`;
+              return String(v);
+            }}
+          />
+          <Tooltip
+            formatter={(value: number) => formatMoney(value)}
+            labelFormatter={(label) => `Month: ${label}`}
+            cursor={{ fill: '#f1f5f9' }}
+            contentStyle={{ borderRadius: 6, fontSize: 12 }}
+          />
+          <Bar dataKey="amount" fill="#0073c5" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function SupervisorDashboard({ range }: { range: DashboardRange }) {
   const { data, isLoading, error } = useQuery({
-    queryKey: ['dashboard', 'supervisor'],
-    queryFn: fetchSupervisorDashboard,
+    queryKey: ['dashboard', 'supervisor', range],
+    queryFn: () => fetchSupervisorDashboard(range),
   });
 
   if (isLoading) return <Skeleton />;
@@ -75,17 +185,21 @@ function SupervisorDashboard() {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatCard icon={<UserSquare size={18} />} label="Assigned Customers" value={data.assignedCustomers.toString()} />
-      <StatCard icon={<IndianRupee size={18} />} label="Today's Collection" value={formatMoney(data.todaysCollection)} />
-      <StatCard icon={<IndianRupee size={18} />} label="Team Collections" value={formatMoney(data.teamCollectionsTotal)} />
+      <StatCard
+        icon={<IndianRupee size={18} />}
+        label={`Collection (${rangeLabel(range)})`}
+        value={formatMoney(data.rangeCollection)}
+      />
+      <StatCard icon={<IndianRupee size={18} />} label="Team Collections (all time)" value={formatMoney(data.teamCollectionsTotal)} />
       <StatCard icon={<TrendingDown size={18} />} label="Pending Recovery" value={formatMoney(data.pendingRecovery)} />
     </div>
   );
 }
 
-function CollectorDashboard() {
+function CollectorDashboard({ range }: { range: DashboardRange }) {
   const { data, isLoading, error } = useQuery({
-    queryKey: ['dashboard', 'collector'],
-    queryFn: fetchCollectorDashboard,
+    queryKey: ['dashboard', 'collector', range],
+    queryFn: () => fetchCollectorDashboard(range),
   });
 
   if (isLoading) return <Skeleton />;
@@ -95,8 +209,12 @@ function CollectorDashboard() {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatCard icon={<UserSquare size={18} />} label="Assigned Customers" value={data.assignedCustomers.toString()} />
-      <StatCard icon={<IndianRupee size={18} />} label="Today's Collection" value={formatMoney(data.todaysCollection)} />
-      <StatCard icon={<IndianRupee size={18} />} label="Total Recovery" value={formatMoney(data.totalRecovery)} />
+      <StatCard
+        icon={<IndianRupee size={18} />}
+        label={`Collection (${rangeLabel(range)})`}
+        value={formatMoney(data.rangeCollection)}
+      />
+      <StatCard icon={<IndianRupee size={18} />} label="Total Recovery (all time)" value={formatMoney(data.totalRecovery)} />
       <StatCard icon={<TrendingDown size={18} />} label="Pending Recovery" value={formatMoney(data.pendingRecovery)} />
     </div>
   );
