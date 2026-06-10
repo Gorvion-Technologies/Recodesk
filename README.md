@@ -87,7 +87,8 @@ Backend will be live at `http://localhost:4000`. Verify with `GET /health`.
 - [x] Backend scaffolding
 - [x] Database schema (Prisma)
 - [x] Docker Postgres setup
-- [ ] Backend route implementations (auth done, rest stubbed)
-- [ ] Web admin panel scaffolding
+- [x] Backend route implementations (Auth, Users, Customers, Collections, Dashboard)
+- [x] Web admin panel scaffolding (Login + Dashboard wired, rest stubbed)
+- [ ] Web admin: Users / Customers / Collections pages
 - [ ] Mobile app scaffolding
 - [ ] POC features end-to-end

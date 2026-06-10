@@ -1,0 +1,67 @@
+export type Role = 'ADMIN' | 'SUPERVISOR' | 'COLLECTOR';
+export type PaymentMode = 'CASH' | 'UPI';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  fullName: string;
+  role: Role;
+}
+
+export interface User extends AuthUser {
+  supervisorId: string | null;
+  createdAt: string;
+}
+
+export interface CustomerSummary {
+  id: string;
+  customerName: string;
+  mobileNumber: string;
+  address: string;
+  loanAccountNumber: string;
+  originalLoanAmount: string;
+  totalCollected: string;
+  pendingAmount: string;
+  remarks: string | null;
+  supervisorId: string | null;
+  collectorId: string | null;
+  supervisor: { id: string; fullName: string } | null;
+  collector: { id: string; fullName: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CollectionRecord {
+  id: string;
+  customerId: string;
+  collectedById: string;
+  amount: string;
+  paymentMode: PaymentMode;
+  screenshotUrl: string | null;
+  remarks: string | null;
+  collectedAt: string;
+  createdAt: string;
+  collectedBy: { id: string; fullName: string; role: Role };
+  customer: { id: string; customerName: string; loanAccountNumber: string };
+}
+
+export interface AdminDashboard {
+  totalCustomers: number;
+  totalOutstanding: string;
+  todaysCollection: string;
+  recentCollections: CollectionRecord[];
+}
+
+export interface SupervisorDashboard {
+  assignedCustomers: number;
+  todaysCollection: string;
+  teamCollectionsTotal: string;
+  pendingRecovery: string;
+}
+
+export interface CollectorDashboard {
+  assignedCustomers: number;
+  todaysCollection: string;
+  totalRecovery: string;
+  pendingRecovery: string;
+}
