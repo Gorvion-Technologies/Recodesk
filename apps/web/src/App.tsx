@@ -5,6 +5,7 @@ import { LoginPage } from './pages/Login';
 import { DashboardPage } from './pages/Dashboard';
 import { UsersPage } from './pages/Users';
 import { CustomersPage } from './pages/Customers';
+import { CustomerDetailPage } from './pages/CustomerDetail';
 import { CollectionsPage } from './pages/Collections';
 
 export default function App() {
@@ -29,6 +30,7 @@ export default function App() {
           }
         />
         <Route path="/customers" element={<CustomersPage />} />
+        <Route path="/customers/:id" element={<CustomerDetailPage />} />
         <Route path="/collections" element={<CollectionsPage />} />
       </Route>
 

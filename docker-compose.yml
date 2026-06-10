@@ -24,7 +24,7 @@ services:
     container_name: reckodesk-pgadmin
     restart: unless-stopped
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@reckodesk.local
+      PGADMIN_DEFAULT_EMAIL: admin@reckodesk.example.com
       PGADMIN_DEFAULT_PASSWORD: admin
       PGADMIN_CONFIG_SERVER_MODE: "False"
       PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
