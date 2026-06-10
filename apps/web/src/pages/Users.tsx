@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { createUser, deleteUser, listUsers, type CreateUserInput } from '../api/users';
-import { apiErrorMessage } from '../api/client';
+import { apiErrorMessage, apiFieldErrors } from '../api/client';
 import { Modal } from '../components/Modal';
 import { formatDate } from '../lib/format';
 import type { Role, User } from '../types';
@@ -195,16 +195,28 @@ function DeleteUserModal({ user, onClose }: { user: User; onClose: () => void })
   );
 }
 
+const EMPTY_USER: CreateUserInput = {
+  username: '',
+  password: '',
+  fullName: '',
+  role: 'SUPERVISOR',
+  supervisorId: undefined,
+};
+
 function CreateUserModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<CreateUserInput>({
-    username: '',
-    password: '',
-    fullName: '',
-    role: 'SUPERVISOR',
-    supervisorId: undefined,
-  });
-  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState<CreateUserInput>(EMPTY_USER);
+  const [topError, setTopError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Reset state every time the modal opens
+  useEffect(() => {
+    if (open) {
+      setForm(EMPTY_USER);
+      setTopError(null);
+      setFieldErrors({});
+    }
+  }, [open]);
 
   // Fetch supervisors when creating a Collector
   const { data: supervisors } = useQuery({
@@ -217,16 +229,19 @@ function CreateUserModal({ open, onClose }: { open: boolean; onClose: () => void
     mutationFn: createUser,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
-      setForm({ username: '', password: '', fullName: '', role: 'SUPERVISOR', supervisorId: undefined });
-      setError(null);
       onClose();
     },
-    onError: (err) => setError(apiErrorMessage(err)),
+    onError: (err) => {
+      const fields = apiFieldErrors(err);
+      setFieldErrors(fields);
+      setTopError(Object.keys(fields).length === 0 ? apiErrorMessage(err) : null);
+    },
   });
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    setTopError(null);
+    setFieldErrors({});
     const payload: CreateUserInput = {
       username: form.username,
       password: form.password,
@@ -239,38 +254,35 @@ function CreateUserModal({ open, onClose }: { open: boolean; onClose: () => void
 
   return (
     <Modal open={open} onClose={onClose} title="Add user">
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Full name">
+      <form onSubmit={submit} className="space-y-4" noValidate>
+        <Field label="Full name" error={fieldErrors.fullName}>
           <input
-            required
             value={form.fullName}
             onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.fullName)}
           />
         </Field>
 
-        <Field label="Username">
+        <Field label="Username" error={fieldErrors.username}>
           <input
-            required
             value={form.username}
             onChange={(e) => setForm({ ...form, username: e.target.value })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.username)}
             placeholder="e.g. supervisor2"
           />
         </Field>
 
-        <Field label="Password">
+        <Field label="Password" error={fieldErrors.password}>
           <input
             type="password"
-            required
-            minLength={6}
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.password)}
+            placeholder="At least 6 characters"
           />
         </Field>
 
-        <Field label="Role">
+        <Field label="Role" error={fieldErrors.role}>
           <select
             value={form.role}
             onChange={(e) =>
@@ -280,7 +292,7 @@ function CreateUserModal({ open, onClose }: { open: boolean; onClose: () => void
                 supervisorId: undefined,
               })
             }
-            className={inputClass}
+            className={inputCls(!!fieldErrors.role)}
           >
             <option value="SUPERVISOR">Supervisor</option>
             <option value="COLLECTOR">Collector</option>
@@ -288,12 +300,11 @@ function CreateUserModal({ open, onClose }: { open: boolean; onClose: () => void
         </Field>
 
         {form.role === 'COLLECTOR' && (
-          <Field label="Reports to (Supervisor)">
+          <Field label="Reports to (Supervisor)" error={fieldErrors.supervisorId}>
             <select
-              required
               value={form.supervisorId ?? ''}
               onChange={(e) => setForm({ ...form, supervisorId: e.target.value })}
-              className={inputClass}
+              className={inputCls(!!fieldErrors.supervisorId)}
             >
               <option value="" disabled>
                 Select a supervisor
@@ -307,8 +318,8 @@ function CreateUserModal({ open, onClose }: { open: boolean; onClose: () => void
           </Field>
         )}
 
-        {error && (
-          <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
+        {topError && (
+          <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{topError}</div>
         )}
 
         <div className="flex justify-end gap-2 pt-2">
@@ -324,17 +335,33 @@ function CreateUserModal({ open, onClose }: { open: boolean; onClose: () => void
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
   return (
     <label className="block">
       <span className="mb-1 block text-sm font-medium text-slate-700">{label}</span>
       {children}
+      {error && <span className="mt-1 block text-xs font-medium text-red-600">{error}</span>}
     </label>
   );
 }
 
 const inputClass =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500';
+
+function inputCls(hasError: boolean): string {
+  if (hasError) {
+    return 'w-full rounded-md border border-red-400 bg-red-50/40 px-3 py-2 text-sm shadow-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500';
+  }
+  return inputClass;
+}
 
 const btnPrimary =
   'rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700 disabled:opacity-60';

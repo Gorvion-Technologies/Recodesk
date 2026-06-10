@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
@@ -11,23 +11,25 @@ import {
   type CreateCustomerInput,
 } from '../api/customers';
 import { listUsers } from '../api/users';
-import { apiErrorMessage } from '../api/client';
+import { apiErrorMessage, apiFieldErrors } from '../api/client';
 import { Modal } from '../components/Modal';
 import { formatMoney } from '../lib/format';
-import type { CustomerSummary } from '../types';
+import { PRODUCTS, type CustomerSummary, type Product } from '../types';
 
 export function CustomersPage() {
   const { user } = useAuth();
   const [search, setSearch] = useState('');
+  const [productFilter, setProductFilter] = useState<Product | 'ALL'>('ALL');
   const [openCreate, setOpenCreate] = useState(false);
   const [assignTarget, setAssignTarget] = useState<{
     customer: CustomerSummary;
     kind: 'supervisor' | 'collector';
   } | null>(null);
 
+  const product = productFilter === 'ALL' ? undefined : productFilter;
   const { data: customers, isLoading, error } = useQuery({
-    queryKey: ['customers', search],
-    queryFn: () => listCustomers(search || undefined),
+    queryKey: ['customers', search, product],
+    queryFn: () => listCustomers({ search: search || undefined, product }),
   });
 
   if (!user) return null;
@@ -55,7 +57,7 @@ export function CustomersPage() {
         )}
       </div>
 
-      <div className="mb-4 flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 shadow-sm">
+      <div className="mb-3 flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 shadow-sm">
         <Search size={16} className="text-slate-400" />
         <input
           value={search}
@@ -63,6 +65,25 @@ export function CustomersPage() {
           placeholder="Search by name, loan account, or mobile"
           className="w-full text-sm outline-none placeholder:text-slate-400"
         />
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium uppercase tracking-wide text-slate-500">Product:</span>
+        {(['ALL', ...PRODUCTS] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => setProductFilter(p)}
+            className={
+              'rounded-full border px-3 py-1 text-xs font-medium transition-colors ' +
+              (productFilter === p
+                ? 'border-brand-600 bg-brand-50 text-brand-700'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50')
+            }
+          >
+            {p === 'ALL' ? 'All' : p}
+          </button>
+        ))}
       </div>
 
       {isLoading && <div className="text-sm text-slate-500">Loading...</div>}
@@ -118,11 +139,13 @@ function CustomersTable({
     );
   }
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
       <table className="min-w-full text-sm">
         <thead className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
           <tr>
             <th className="px-4 py-2">Customer</th>
+            <th className="px-4 py-2">Product</th>
+            <th className="px-4 py-2">Location</th>
             <th className="px-4 py-2">Loan Acct</th>
             <th className="px-4 py-2 text-right">Loan Amount</th>
             <th className="px-4 py-2 text-right">Collected</th>
@@ -141,13 +164,15 @@ function CustomersTable({
                 </Link>
                 <div className="text-xs text-slate-500">{c.mobileNumber}</div>
               </td>
+              <td className="px-4 py-2"><ProductBadge product={c.product} /></td>
+              <td className="px-4 py-2 text-slate-600">{c.location ?? <Muted>—</Muted>}</td>
               <td className="px-4 py-2 text-slate-600">{c.loanAccountNumber}</td>
               <td className="px-4 py-2 text-right text-slate-900">{formatMoney(c.originalLoanAmount)}</td>
               <td className="px-4 py-2 text-right text-emerald-700">{formatMoney(c.totalCollected)}</td>
               <td className="px-4 py-2 text-right font-medium text-red-700">{formatMoney(c.pendingAmount)}</td>
               <td className="px-4 py-2 text-slate-600">{c.supervisor?.fullName ?? <Muted>unassigned</Muted>}</td>
               <td className="px-4 py-2 text-slate-600">{c.collector?.fullName ?? <Muted>unassigned</Muted>}</td>
-              <td className="px-4 py-2 text-right">
+              <td className="px-4 py-2 text-right whitespace-nowrap">
                 {onAssignSupervisor && (
                   <button onClick={() => onAssignSupervisor(c)} className={btnGhost}>
                     {c.supervisorId ? 'Reassign' : 'Assign'}
@@ -167,22 +192,48 @@ function CustomersTable({
   );
 }
 
+function ProductBadge({ product }: { product: Product }) {
+  const color =
+    product === 'HDFC'
+      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+      : product === 'HERO'
+        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+        : product === 'CWC'
+          ? 'bg-purple-50 text-purple-700 border border-purple-200'
+          : 'bg-slate-50 text-slate-700 border border-slate-200';
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${color}`}>{product}</span>;
+}
+
 function Muted({ children }: { children: React.ReactNode }) {
   return <span className="text-xs italic text-slate-400">{children}</span>;
 }
 
+const EMPTY_CUSTOMER: CreateCustomerInput = {
+  customerName: '',
+  mobileNumber: '',
+  address: '',
+  loanAccountNumber: '',
+  originalLoanAmount: 0,
+  product: 'OTHERS',
+  location: '',
+  remarks: '',
+  supervisorId: undefined,
+};
+
 function CreateCustomerModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<CreateCustomerInput>({
-    customerName: '',
-    mobileNumber: '',
-    address: '',
-    loanAccountNumber: '',
-    originalLoanAmount: 0,
-    remarks: '',
-    supervisorId: undefined,
-  });
-  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState<CreateCustomerInput>(EMPTY_CUSTOMER);
+  const [topError, setTopError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Reset form whenever the modal opens — fixes "previous values leak across sessions".
+  useEffect(() => {
+    if (open) {
+      setForm(EMPTY_CUSTOMER);
+      setTopError(null);
+      setFieldErrors({});
+    }
+  }, [open]);
 
   const { data: supervisors } = useQuery({
     queryKey: ['users', 'SUPERVISOR'],
@@ -195,85 +246,99 @@ function CreateCustomerModal({ open, onClose }: { open: boolean; onClose: () => 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['customers'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      setForm({
-        customerName: '',
-        mobileNumber: '',
-        address: '',
-        loanAccountNumber: '',
-        originalLoanAmount: 0,
-        remarks: '',
-        supervisorId: undefined,
-      });
       onClose();
     },
-    onError: (err) => setError(apiErrorMessage(err)),
+    onError: (err) => {
+      const fields = apiFieldErrors(err);
+      setFieldErrors(fields);
+      // Only show top-level error if there are no field-specific errors
+      setTopError(Object.keys(fields).length === 0 ? apiErrorMessage(err) : null);
+    },
   });
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    setTopError(null);
+    setFieldErrors({});
     mutation.mutate({
       ...form,
+      location: form.location?.trim() || undefined,
       supervisorId: form.supervisorId || undefined,
-      remarks: form.remarks || undefined,
+      remarks: form.remarks?.trim() || undefined,
     });
   }
 
   return (
     <Modal open={open} onClose={onClose} title="Add customer" maxWidth="lg">
-      <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Customer name">
+      <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2" noValidate>
+        <Field label="Customer name" error={fieldErrors.customerName}>
           <input
-            required
             value={form.customerName}
             onChange={(e) => setForm({ ...form, customerName: e.target.value })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.customerName)}
           />
         </Field>
-        <Field label="Mobile number">
+        <Field label="Mobile number" error={fieldErrors.mobileNumber}>
           <input
-            required
             value={form.mobileNumber}
             onChange={(e) => setForm({ ...form, mobileNumber: e.target.value })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.mobileNumber)}
           />
         </Field>
-        <Field label="Loan account number">
+        <Field label="Loan account number" error={fieldErrors.loanAccountNumber}>
           <input
-            required
             value={form.loanAccountNumber}
             onChange={(e) => setForm({ ...form, loanAccountNumber: e.target.value })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.loanAccountNumber)}
           />
         </Field>
-        <Field label="Original loan amount">
+        <Field label="Original loan amount" error={fieldErrors.originalLoanAmount}>
           <input
             type="number"
             min={1}
             step="0.01"
-            required
             value={form.originalLoanAmount || ''}
             onChange={(e) => setForm({ ...form, originalLoanAmount: Number(e.target.value) })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.originalLoanAmount)}
+          />
+        </Field>
+        <Field label="Product" error={fieldErrors.product}>
+          <select
+            value={form.product}
+            onChange={(e) => setForm({ ...form, product: e.target.value as Product })}
+            className={inputCls(!!fieldErrors.product)}
+          >
+            {PRODUCTS.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Location (optional)" error={fieldErrors.location}>
+          <input
+            value={form.location ?? ''}
+            placeholder="e.g. Chandikhol, Keonjhar..."
+            onChange={(e) => setForm({ ...form, location: e.target.value })}
+            className={inputCls(!!fieldErrors.location)}
           />
         </Field>
         <div className="sm:col-span-2">
-          <Field label="Address">
+          <Field label="Address" error={fieldErrors.address}>
             <textarea
-              required
               rows={2}
               value={form.address}
               onChange={(e) => setForm({ ...form, address: e.target.value })}
-              className={inputClass}
+              className={inputCls(!!fieldErrors.address)}
             />
           </Field>
         </div>
         <div className="sm:col-span-2">
-          <Field label="Assign to Supervisor (optional)">
+          <Field label="Assign to Supervisor (optional)" error={fieldErrors.supervisorId}>
             <select
               value={form.supervisorId ?? ''}
               onChange={(e) => setForm({ ...form, supervisorId: e.target.value || undefined })}
-              className={inputClass}
+              className={inputCls(!!fieldErrors.supervisorId)}
             >
               <option value="">Leave unassigned for now</option>
               {supervisors?.map((s) => (
@@ -285,18 +350,18 @@ function CreateCustomerModal({ open, onClose }: { open: boolean; onClose: () => 
           </Field>
         </div>
         <div className="sm:col-span-2">
-          <Field label="Remarks (optional)">
+          <Field label="Remarks (optional)" error={fieldErrors.remarks}>
             <input
               value={form.remarks ?? ''}
               onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-              className={inputClass}
+              className={inputCls(!!fieldErrors.remarks)}
             />
           </Field>
         </div>
 
-        {error && (
+        {topError && (
           <div className="sm:col-span-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
+            {topError}
           </div>
         )}
 
@@ -325,6 +390,12 @@ function AssignModal({
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+
+  // Reset state when the dialog opens for a new target
+  useEffect(() => {
+    setSelected('');
+    setError(null);
+  }, [customer.id]);
 
   const { data: candidates, isLoading } = useQuery({
     queryKey: ['users', kind === 'supervisor' ? 'SUPERVISOR' : 'COLLECTOR'],
@@ -399,17 +470,33 @@ function AssignModal({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
   return (
     <label className="block">
       <span className="mb-1 block text-sm font-medium text-slate-700">{label}</span>
       {children}
+      {error && <span className="mt-1 block text-xs font-medium text-red-600">{error}</span>}
     </label>
   );
 }
 
 const inputClass =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500';
+
+function inputCls(hasError: boolean): string {
+  if (hasError) {
+    return 'w-full rounded-md border border-red-400 bg-red-50/40 px-3 py-2 text-sm shadow-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500';
+  }
+  return inputClass;
+}
 
 const btnPrimary =
   'rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700 disabled:opacity-60';

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { Prisma, Role } from '@prisma/client';
+import { Prisma, Product, Role } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../db/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
@@ -9,13 +9,19 @@ import { summarize } from '../utils/pending';
 export const customersRouter = Router();
 
 const createCustomerSchema = z.object({
-  customerName: z.string().min(1).max(100),
-  mobileNumber: z.string().min(7).max(20),
-  address: z.string().min(1).max(255),
-  loanAccountNumber: z.string().min(1).max(50),
-  originalLoanAmount: z.coerce.number().positive(),
+  customerName: z.string().min(1, 'Customer name is required').max(100),
+  mobileNumber: z
+    .string()
+    .min(7, 'Mobile must be at least 7 digits')
+    .max(20)
+    .regex(/^\+?[0-9 ()-]+$/, 'Mobile must contain only digits and +()-'),
+  address: z.string().min(1, 'Address is required').max(255),
+  loanAccountNumber: z.string().min(1, 'Loan account number is required').max(50),
+  originalLoanAmount: z.coerce.number().positive('Loan amount must be greater than 0'),
+  product: z.enum([Product.HDFC, Product.HERO, Product.CWC, Product.OTHERS]).default(Product.OTHERS),
+  location: z.string().max(100).optional(),
   remarks: z.string().max(500).optional(),
-  supervisorId: z.string().cuid().optional(),
+  supervisorId: z.string().cuid('Invalid supervisor').optional(),
 });
 
 const assignSupervisorSchema = z.object({ supervisorId: z.string().cuid() });
@@ -55,6 +61,8 @@ customersRouter.post('/', requireAuth, requireRole(Role.ADMIN), async (req, res)
       address: body.address,
       loanAccountNumber: body.loanAccountNumber,
       originalLoanAmount: new Prisma.Decimal(body.originalLoanAmount),
+      product: body.product,
+      location: body.location,
       remarks: body.remarks,
       supervisorId: body.supervisorId,
     },
@@ -67,6 +75,8 @@ customersRouter.post('/', requireAuth, requireRole(Role.ADMIN), async (req, res)
 customersRouter.get('/', requireAuth, async (req, res) => {
   const { userId, role } = req.user!;
   const search = (req.query.search as string | undefined)?.trim();
+  const productFilter = req.query.product as Product | undefined;
+  const locationFilter = (req.query.location as string | undefined)?.trim();
 
   const where: Prisma.CustomerWhereInput = whereForVisibility(userId, role);
   if (search) {
@@ -75,6 +85,12 @@ customersRouter.get('/', requireAuth, async (req, res) => {
       { loanAccountNumber: { contains: search, mode: 'insensitive' } },
       { mobileNumber: { contains: search } },
     ];
+  }
+  if (productFilter && Object.values(Product).includes(productFilter)) {
+    where.product = productFilter;
+  }
+  if (locationFilter) {
+    where.location = { contains: locationFilter, mode: 'insensitive' };
   }
 
   const customers = await prisma.customer.findMany({

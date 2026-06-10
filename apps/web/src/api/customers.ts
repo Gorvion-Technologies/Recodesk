@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { CollectionRecord, CustomerSummary } from '../types';
+import type { CollectionRecord, CustomerSummary, Product } from '../types';
 
 export interface CreateCustomerInput {
   customerName: string;
@@ -7,6 +7,8 @@ export interface CreateCustomerInput {
   address: string;
   loanAccountNumber: string;
   originalLoanAmount: number;
+  product: Product;
+  location?: string;
   remarks?: string;
   supervisorId?: string;
 }
@@ -17,9 +19,19 @@ export interface CustomerDetail extends CustomerSummary {
   })[];
 }
 
-export async function listCustomers(search?: string): Promise<CustomerSummary[]> {
+export interface CustomerFilters {
+  search?: string;
+  product?: Product;
+  location?: string;
+}
+
+export async function listCustomers(filters: CustomerFilters = {}): Promise<CustomerSummary[]> {
+  const params: Record<string, string> = {};
+  if (filters.search) params.search = filters.search;
+  if (filters.product) params.product = filters.product;
+  if (filters.location) params.location = filters.location;
   const { data } = await apiClient.get<CustomerSummary[]>('/customers', {
-    params: search ? { search } : undefined,
+    params: Object.keys(params).length ? params : undefined,
   });
   return data;
 }

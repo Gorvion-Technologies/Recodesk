@@ -35,3 +35,21 @@ export function apiErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return 'Unknown error';
 }
+
+/**
+ * Returns a map of fieldName -> first error message from a backend
+ * Zod validation response (`{ error: 'Validation failed', details: { field: ['msg', ...] } }`).
+ * Empty object means there were no field-specific errors (use apiErrorMessage instead).
+ */
+export function apiFieldErrors(err: unknown): Record<string, string> {
+  if (!(err instanceof AxiosError)) return {};
+  const data = err.response?.data as
+    | { details?: Record<string, string[] | undefined> }
+    | undefined;
+  if (!data?.details) return {};
+  const out: Record<string, string> = {};
+  for (const [field, msgs] of Object.entries(data.details)) {
+    if (msgs && msgs.length > 0) out[field] = msgs[0];
+  }
+  return out;
+}

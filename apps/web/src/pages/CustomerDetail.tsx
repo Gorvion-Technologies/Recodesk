@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { getCustomer } from '../api/customers';
 import { createCollection, type CreateCollectionInput } from '../api/collections';
-import { apiErrorMessage } from '../api/client';
+import { apiErrorMessage, apiFieldErrors } from '../api/client';
 import { Modal } from '../components/Modal';
 import { formatDateTime, formatMoney } from '../lib/format';
 import type { PaymentMode } from '../types';
@@ -72,6 +72,8 @@ export function CustomerDetailPage() {
         <h2 className="mb-3 text-sm font-semibold text-slate-900">Details</h2>
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <Row label="Mobile" value={customer.mobileNumber} />
+          <Row label="Product" value={customer.product} />
+          <Row label="Location" value={customer.location ?? '—'} />
           <Row label="Address" value={customer.address} />
           <Row label="Supervisor" value={customer.supervisor?.fullName ?? '—'} />
           <Row label="Collector" value={customer.collector?.fullName ?? '—'} />
@@ -180,14 +182,24 @@ function RecordCollectionModal({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<CreateCollectionInput>({
+  const initial: CreateCollectionInput = {
     customerId,
     amount: 0,
     paymentMode: 'CASH',
     remarks: '',
-  });
+  };
+  const [form, setForm] = useState<CreateCollectionInput>(initial);
   const [file, setFile] = useState<File | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [topError, setTopError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Reset every time it opens for a different customer
+  useEffect(() => {
+    setForm({ customerId, amount: 0, paymentMode: 'CASH', remarks: '' });
+    setFile(null);
+    setTopError(null);
+    setFieldErrors({});
+  }, [customerId]);
 
   const mutation = useMutation({
     mutationFn: () => createCollection({ ...form, screenshot: file ?? undefined }),
@@ -198,14 +210,19 @@ function RecordCollectionModal({
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       onClose();
     },
-    onError: (err) => setError(apiErrorMessage(err)),
+    onError: (err) => {
+      const fields = apiFieldErrors(err);
+      setFieldErrors(fields);
+      setTopError(Object.keys(fields).length === 0 ? apiErrorMessage(err) : null);
+    },
   });
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    setTopError(null);
+    setFieldErrors({});
     if (form.paymentMode === 'UPI' && !file) {
-      setError('UPI collections require a screenshot.');
+      setFieldErrors({ screenshot: 'UPI collections require a screenshot.' });
       return;
     }
     mutation.mutate();
@@ -213,29 +230,28 @@ function RecordCollectionModal({
 
   return (
     <Modal open onClose={onClose} title={`Record collection - ${customerName}`}>
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="space-y-4" noValidate>
         <div className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
           Pending balance: <span className="font-medium text-red-700">{formatMoney(pendingAmount)}</span>
         </div>
 
-        <Field label="Amount">
+        <Field label="Amount" error={fieldErrors.amount}>
           <input
             type="number"
             min={0.01}
             max={Number(pendingAmount)}
             step="0.01"
-            required
             value={form.amount || ''}
             onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.amount)}
           />
         </Field>
 
-        <Field label="Payment mode">
+        <Field label="Payment mode" error={fieldErrors.paymentMode}>
           <select
             value={form.paymentMode}
             onChange={(e) => setForm({ ...form, paymentMode: e.target.value as PaymentMode })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.paymentMode)}
           >
             <option value="CASH">Cash</option>
             <option value="UPI">UPI (screenshot required)</option>
@@ -243,11 +259,10 @@ function RecordCollectionModal({
         </Field>
 
         {form.paymentMode === 'UPI' && (
-          <Field label="Screenshot">
+          <Field label="Screenshot" error={fieldErrors.screenshot}>
             <input
               type="file"
               accept="image/png,image/jpeg,image/webp"
-              required
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-100"
             />
@@ -255,15 +270,17 @@ function RecordCollectionModal({
           </Field>
         )}
 
-        <Field label="Remarks (optional)">
+        <Field label="Remarks (optional)" error={fieldErrors.remarks}>
           <input
             value={form.remarks ?? ''}
             onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-            className={inputClass}
+            className={inputCls(!!fieldErrors.remarks)}
           />
         </Field>
 
-        {error && <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        {topError && (
+          <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{topError}</div>
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} className={btnSecondary}>
@@ -278,17 +295,33 @@ function RecordCollectionModal({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
   return (
     <label className="block">
       <span className="mb-1 block text-sm font-medium text-slate-700">{label}</span>
       {children}
+      {error && <span className="mt-1 block text-xs font-medium text-red-600">{error}</span>}
     </label>
   );
 }
 
 const inputClass =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500';
+
+function inputCls(hasError: boolean): string {
+  if (hasError) {
+    return 'w-full rounded-md border border-red-400 bg-red-50/40 px-3 py-2 text-sm shadow-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500';
+  }
+  return inputClass;
+}
 
 const btnPrimary =
   'rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700 disabled:opacity-60';

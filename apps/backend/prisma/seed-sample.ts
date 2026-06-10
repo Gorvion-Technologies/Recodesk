@@ -16,16 +16,23 @@
  * Safe to re-run: it upserts users by username and skips customers whose
  * loan-account number already exists.
  */
-import { PaymentMode, PrismaClient, Role } from '@prisma/client';
+import { PaymentMode, PrismaClient, Product, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
+type CustomerSeed = {
+  name: string;
+  mobile: string;
+  address: string;
+  loanAmount: number;
+  product: Product;
+};
+
 type CollectorSeed = {
   username: string;
   fullName: string;
-  // Customers under this collector
-  customers: { name: string; mobile: string; address: string; loanAmount: number }[];
+  customers: CustomerSeed[];
 };
 
 type LocationSeed = {
@@ -34,9 +41,14 @@ type LocationSeed = {
   collectors: CollectorSeed[];
 };
 
-// Realistic Indian names for customers (we don't have customer names in the source).
-function customer(name: string, mobile: string, address: string, loanAmount: number) {
-  return { name, mobile, address, loanAmount };
+function customer(
+  name: string,
+  mobile: string,
+  address: string,
+  loanAmount: number,
+  product: Product = Product.OTHERS
+): CustomerSeed {
+  return { name, mobile, address, loanAmount, product };
 }
 
 const SEED: LocationSeed[] = [
@@ -48,40 +60,40 @@ const SEED: LocationSeed[] = [
         username: 'col_jitendra_nayak',
         fullName: 'Jitendra Nayak',
         customers: [
-          customer('Rohit Mohanty', '9438201001', 'Chandikhol, Jajpur', 52307),
-          customer('Subash Behera', '9438201002', 'Chandikhol, Jajpur', 30000),
+          customer('Rohit Mohanty', '9438201001', 'Chandikhol, Jajpur', 52307, Product.HDFC),
+          customer('Subash Behera', '9438201002', 'Chandikhol, Jajpur', 30000, Product.HERO),
         ],
       },
       {
         username: 'col_padmanav_nayak',
         fullName: 'Padmanav Nayak',
         customers: [
-          customer('Sanjay Pradhan', '9438201003', 'Chandikhol, Jajpur', 100000),
-          customer('Kabita Sahoo', '9438201004', 'Chandikhol, Jajpur', 101590),
+          customer('Sanjay Pradhan', '9438201003', 'Chandikhol, Jajpur', 100000, Product.HDFC),
+          customer('Kabita Sahoo', '9438201004', 'Chandikhol, Jajpur', 101590, Product.CWC),
         ],
       },
       {
         username: 'col_santosh_nayak',
         fullName: 'Santosh Nayak',
         customers: [
-          customer('Prakash Das', '9438201005', 'Chandikhol, Jajpur', 60000),
-          customer('Madhusmita Mishra', '9438201006', 'Chandikhol, Jajpur', 56333),
+          customer('Prakash Das', '9438201005', 'Chandikhol, Jajpur', 60000, Product.HERO),
+          customer('Madhusmita Mishra', '9438201006', 'Chandikhol, Jajpur', 56333, Product.HDFC),
         ],
       },
       {
         username: 'col_sekhar_ojha',
         fullName: 'Sekhar Ojha',
         customers: [
-          customer('Bijay Kumar Rout', '9438201007', 'Chandikhol, Jajpur', 70000),
-          customer('Smruti Pattnaik', '9438201008', 'Chandikhol, Jajpur', 57091),
+          customer('Bijay Kumar Rout', '9438201007', 'Chandikhol, Jajpur', 70000, Product.HDFC),
+          customer('Smruti Pattnaik', '9438201008', 'Chandikhol, Jajpur', 57091, Product.OTHERS),
         ],
       },
       {
         username: 'col_tapan_rout',
         fullName: 'Tapan Rout',
         customers: [
-          customer('Rabindra Naik', '9438201009', 'Chandikhol, Jajpur', 80000),
-          customer('Pratima Swain', '9438201010', 'Chandikhol, Jajpur', 76224),
+          customer('Rabindra Naik', '9438201009', 'Chandikhol, Jajpur', 80000, Product.HERO),
+          customer('Pratima Swain', '9438201010', 'Chandikhol, Jajpur', 76224, Product.CWC),
         ],
       },
     ],
@@ -94,40 +106,40 @@ const SEED: LocationSeed[] = [
         username: 'col_madhusudan_barik',
         fullName: 'Madhusudan Barik',
         customers: [
-          customer('Anil Mahapatra', '9438202001', 'Keonjhar', 80000),
-          customer('Lipika Behera', '9438202002', 'Keonjhar', 76732),
+          customer('Anil Mahapatra', '9438202001', 'Keonjhar', 80000, Product.HDFC),
+          customer('Lipika Behera', '9438202002', 'Keonjhar', 76732, Product.HERO),
         ],
       },
       {
         username: 'col_rakesh_kumar_jena',
         fullName: 'Rakesh Kumar Jena',
         customers: [
-          customer('Nirmal Sahu', '9438202003', 'Keonjhar', 120000),
-          customer('Sasmita Patra', '9438202004', 'Keonjhar', 107253),
+          customer('Nirmal Sahu', '9438202003', 'Keonjhar', 120000, Product.CWC),
+          customer('Sasmita Patra', '9438202004', 'Keonjhar', 107253, Product.HDFC),
         ],
       },
       {
         username: 'col_ripun_kumar_nayak',
         fullName: 'Ripun Kumar Nayak',
         customers: [
-          customer('Dipak Hembram', '9438202005', 'Keonjhar', 110000),
-          customer('Mamata Munda', '9438202006', 'Keonjhar', 91335),
+          customer('Dipak Hembram', '9438202005', 'Keonjhar', 110000, Product.HERO),
+          customer('Mamata Munda', '9438202006', 'Keonjhar', 91335, Product.HDFC),
         ],
       },
       {
         username: 'col_saroj_sethy',
         fullName: 'Saroj Sethy',
         customers: [
-          customer('Pravas Pradhan', '9438202007', 'Keonjhar', 90000),
-          customer('Anjali Sahoo', '9438202008', 'Keonjhar', 70270),
+          customer('Pravas Pradhan', '9438202007', 'Keonjhar', 90000, Product.CWC),
+          customer('Anjali Sahoo', '9438202008', 'Keonjhar', 70270, Product.OTHERS),
         ],
       },
       {
         username: 'col_suryakanta_sahoo',
         fullName: 'Suryakanta Sahoo',
         customers: [
-          customer('Hemant Soren', '9438202009', 'Keonjhar', 100000),
-          customer('Sanjukta Mahanta', '9438202010', 'Keonjhar', 68745),
+          customer('Hemant Soren', '9438202009', 'Keonjhar', 100000, Product.HDFC),
+          customer('Sanjukta Mahanta', '9438202010', 'Keonjhar', 68745, Product.HERO),
         ],
       },
     ],
@@ -140,39 +152,39 @@ const SEED: LocationSeed[] = [
         username: 'col_atish',
         fullName: 'Atish Behera',
         customers: [
-          customer('Rakesh Mishra', '9438203001', 'Jajpur Road', 37407),
+          customer('Rakesh Mishra', '9438203001', 'Jajpur Road', 37407, Product.HDFC),
         ],
       },
       {
         username: 'col_biswa_mallick',
         fullName: 'Biswa Mallick',
         customers: [
-          customer('Niranjan Sahu', '9438203002', 'Jajpur Road', 30000),
-          customer('Pratap Nayak', '9438203003', 'Jajpur Road', 23650),
+          customer('Niranjan Sahu', '9438203002', 'Jajpur Road', 30000, Product.HERO),
+          customer('Pratap Nayak', '9438203003', 'Jajpur Road', 23650, Product.CWC),
         ],
       },
       {
         username: 'col_gopabandhu_pradhan',
         fullName: 'Gopabandhu Pradhan',
         customers: [
-          customer('Sushil Pradhan', '9438203004', 'Jajpur Road', 100000),
-          customer('Kumudini Das', '9438203005', 'Jajpur Road', 83696),
+          customer('Sushil Pradhan', '9438203004', 'Jajpur Road', 100000, Product.HDFC),
+          customer('Kumudini Das', '9438203005', 'Jajpur Road', 83696, Product.HERO),
         ],
       },
       {
         username: 'col_saroj_barik',
         fullName: 'Saroj Barik',
         customers: [
-          customer('Manoj Sahoo', '9438203006', 'Jajpur Road', 80000),
-          customer('Smruti Lenka', '9438203007', 'Jajpur Road', 57257),
+          customer('Manoj Sahoo', '9438203006', 'Jajpur Road', 80000, Product.CWC),
+          customer('Smruti Lenka', '9438203007', 'Jajpur Road', 57257, Product.HDFC),
         ],
       },
       {
         username: 'col_sudhakar_jena',
         fullName: 'Sudhakar Jena',
         customers: [
-          customer('Lalit Behera', '9438203008', 'Jajpur Road', 80000),
-          customer('Kabita Naik', '9438203009', 'Jajpur Road', 63229),
+          customer('Lalit Behera', '9438203008', 'Jajpur Road', 80000, Product.OTHERS),
+          customer('Kabita Naik', '9438203009', 'Jajpur Road', 63229, Product.HERO),
         ],
       },
     ],
@@ -185,29 +197,29 @@ const SEED: LocationSeed[] = [
         username: 'col_biswanath_sutar',
         fullName: 'Biswanath Sutar',
         customers: [
-          customer('Pankaj Sahoo', '9438204001', 'Bhadrak', 50660),
+          customer('Pankaj Sahoo', '9438204001', 'Bhadrak', 50660, Product.HDFC),
         ],
       },
       {
         username: 'col_suryakanta_suar',
         fullName: 'Suryakanta Suar',
         customers: [
-          customer('Rajesh Kumar', '9438204002', 'Bhadrak', 39657),
+          customer('Rajesh Kumar', '9438204002', 'Bhadrak', 39657, Product.HERO),
         ],
       },
       {
         username: 'col_suvendu_nayak',
         fullName: 'Suvendu Nayak',
         customers: [
-          customer('Aparajita Rout', '9438204003', 'Bhadrak', 16500),
+          customer('Aparajita Rout', '9438204003', 'Bhadrak', 16500, Product.CWC),
         ],
       },
       {
         username: 'col_smruti_dash',
         fullName: 'Smruti Dash',
         customers: [
-          customer('Bhabani Sahoo', '9438204004', 'Bhadrak', 40000),
-          customer('Pradeep Behera', '9438204005', 'Bhadrak', 24954),
+          customer('Bhabani Sahoo', '9438204004', 'Bhadrak', 40000, Product.HDFC),
+          customer('Pradeep Behera', '9438204005', 'Bhadrak', 24954, Product.OTHERS),
         ],
       },
     ],
@@ -220,39 +232,39 @@ const SEED: LocationSeed[] = [
         username: 'col_himanshu_dash',
         fullName: 'Himanshu Dash',
         customers: [
-          customer('Sourav Mishra', '9438205001', 'Jajpur Town', 120000),
-          customer('Manisha Routray', '9438205002', 'Jajpur Town', 96418),
+          customer('Sourav Mishra', '9438205001', 'Jajpur Town', 120000, Product.HDFC),
+          customer('Manisha Routray', '9438205002', 'Jajpur Town', 96418, Product.HERO),
         ],
       },
       {
         username: 'col_netrananda_nayak',
         fullName: 'Netrananda Nayak',
         customers: [
-          customer('Bibhuti Bhushan', '9438205003', 'Jajpur Town', 60000),
-          customer('Snigdha Mohanty', '9438205004', 'Jajpur Town', 40943),
+          customer('Bibhuti Bhushan', '9438205003', 'Jajpur Town', 60000, Product.CWC),
+          customer('Snigdha Mohanty', '9438205004', 'Jajpur Town', 40943, Product.HDFC),
         ],
       },
       {
         username: 'col_rajanikant_acharya',
         fullName: 'Rajanikant Acharya',
         customers: [
-          customer('Tapan Pradhan', '9438205005', 'Jajpur Town', 85689),
+          customer('Tapan Pradhan', '9438205005', 'Jajpur Town', 85689, Product.HERO),
         ],
       },
       {
         username: 'col_soumya_ranjan_das',
         fullName: 'Soumya Ranjan Das',
         customers: [
-          customer('Akash Sahu', '9438205006', 'Jajpur Town', 60000),
-          customer('Subhalaxmi Patra', '9438205007', 'Jajpur Town', 38514),
+          customer('Akash Sahu', '9438205006', 'Jajpur Town', 60000, Product.HDFC),
+          customer('Subhalaxmi Patra', '9438205007', 'Jajpur Town', 38514, Product.CWC),
         ],
       },
       {
         username: 'col_manoj_swain',
         fullName: 'Manoj Swain',
         customers: [
-          customer('Kamala Behera', '9438205008', 'Jajpur Town', 110000),
-          customer('Debasis Nayak', '9438205009', 'Jajpur Town', 82120),
+          customer('Kamala Behera', '9438205008', 'Jajpur Town', 110000, Product.HERO),
+          customer('Debasis Nayak', '9438205009', 'Jajpur Town', 82120, Product.OTHERS),
         ],
       },
     ],
@@ -265,23 +277,23 @@ const SEED: LocationSeed[] = [
         username: 'col_sudhir_kumar_padhi',
         fullName: 'Sudhir Kumar Padhi',
         customers: [
-          customer('Rajat Kumar Das', '9438206001', 'Jajpur', 150000),
-          customer('Manjusha Sahoo', '9438206002', 'Jajpur', 134689),
+          customer('Rajat Kumar Das', '9438206001', 'Jajpur', 150000, Product.HDFC),
+          customer('Manjusha Sahoo', '9438206002', 'Jajpur', 134689, Product.CWC),
         ],
       },
       {
         username: 'col_rajesh_rout',
         fullName: 'Rajesh Rout',
         customers: [
-          customer('Susmita Mohapatra', '9438206003', 'Jajpur', 76982),
+          customer('Susmita Mohapatra', '9438206003', 'Jajpur', 76982, Product.HERO),
         ],
       },
       {
         username: 'col_pintu_bhai',
         fullName: 'Pintu Bhai',
         customers: [
-          customer('Hari Charan Das', '9438206004', 'Jajpur', 200000),
-          customer('Sailendra Pradhan', '9438206005', 'Jajpur', 176223),
+          customer('Hari Charan Das', '9438206004', 'Jajpur', 200000, Product.HDFC),
+          customer('Sailendra Pradhan', '9438206005', 'Jajpur', 176223, Product.HERO),
         ],
       },
     ],
@@ -365,6 +377,11 @@ async function main() {
           where: { loanAccountNumber: cust.mobile },
         });
         if (existing) {
+          // Backfill product + location on already-seeded customers (from older seed runs).
+          await prisma.customer.update({
+            where: { id: existing.id },
+            data: { product: cust.product, location: loc.locationKey },
+          });
           skippedCustomers++;
           continue;
         }
@@ -375,9 +392,10 @@ async function main() {
             address: cust.address,
             loanAccountNumber: cust.mobile,
             originalLoanAmount: cust.loanAmount,
+            product: cust.product,
+            location: loc.locationKey,
             supervisorId: supervisor.id,
             collectorId: collector.id,
-            remarks: `Location: ${loc.locationKey}`,
           },
         });
         customerCount++;

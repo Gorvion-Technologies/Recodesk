@@ -1,5 +1,8 @@
 export type Role = 'ADMIN' | 'SUPERVISOR' | 'COLLECTOR';
 export type PaymentMode = 'CASH' | 'UPI';
+export type Product = 'HDFC' | 'HERO' | 'CWC' | 'OTHERS';
+
+export const PRODUCTS: Product[] = ['HDFC', 'HERO', 'CWC', 'OTHERS'];
 
 export interface AuthUser {
   id: string;
@@ -22,6 +25,8 @@ export interface CustomerSummary {
   originalLoanAmount: string;
   totalCollected: string;
   pendingAmount: string;
+  product: Product;
+  location: string | null;
   remarks: string | null;
   supervisorId: string | null;
   collectorId: string | null;
