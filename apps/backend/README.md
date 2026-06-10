@@ -62,19 +62,36 @@ apps/backend/
 
 | Method | Path | Role | Status |
 |--------|------|------|--------|
-| GET | `/health` | public | implemented |
-| POST | `/api/auth/login` | public | implemented |
-| GET | `/api/auth/me` | any | implemented |
-| GET/POST | `/api/users` | Admin/Supervisor | stub |
-| GET/POST | `/api/customers` | role-scoped | stub |
-| PATCH | `/api/customers/:id/assign-supervisor` | Admin | stub |
-| PATCH | `/api/customers/:id/assign-collector` | Supervisor | stub |
-| GET/POST | `/api/collections` | role-scoped | stub |
-| GET | `/api/dashboard/admin` | Admin | stub |
-| GET | `/api/dashboard/supervisor` | Supervisor | stub |
-| GET | `/api/dashboard/collector` | Collector | stub |
+| GET | `/health` | public | done |
+| POST | `/api/auth/login` | public | done |
+| GET | `/api/auth/me` | any | done |
+| POST | `/api/users` | Admin | done |
+| GET | `/api/users` | Admin (all) / Supervisor (own collectors) | done |
+| GET | `/api/users/:id` | Admin | done |
+| POST | `/api/customers` | Admin | done |
+| GET | `/api/customers` | role-scoped + search | done |
+| GET | `/api/customers/:id` | role-scoped + pending summary | done |
+| PATCH | `/api/customers/:id/assign-supervisor` | Admin | done |
+| PATCH | `/api/customers/:id/assign-collector` | Supervisor | done |
+| POST | `/api/collections` | Collector/Supervisor (multipart, screenshot for UPI) | done |
+| GET | `/api/collections` | role-scoped | done |
+| GET | `/api/dashboard/admin` | Admin | done |
+| GET | `/api/dashboard/supervisor` | Supervisor | done |
+| GET | `/api/dashboard/collector` | Collector | done |
 
-Stubs return `501 Not Implemented` until the route is wired up.
+## Visibility Rules
+
+| Role | Sees customers | Sees collections |
+|------|---------------|-------------------|
+| Admin | All | All |
+| Supervisor | Where `supervisorId = self` | Of own team's customers + own |
+| Collector | Where `collectorId = self` | Only own |
+
+## Pending Amount Calculation
+
+For every customer: `pending = originalLoanAmount - SUM(collections.amount)`.
+Returned as `originalLoanAmount`, `totalCollected`, `pendingAmount` on each customer payload.
+Backend rejects new collections that would push pending below zero.
 
 ## Default Seeded Users (POC)
 
