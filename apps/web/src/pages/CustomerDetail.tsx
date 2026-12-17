@@ -80,6 +80,11 @@ export function CustomerDetailPage() {
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <Row label="Mobile" value={customer.mobileNumber} />
           <Row label="Product" value={customer.product} />
+          <Row label="Monthly EMI" value={formatMoney(customer.installmentAmount)} />
+          <Row
+            label="Tenure"
+            value={customer.tenureMonths ? `${customer.tenureMonths} months` : '—'}
+          />
           <Row label="Location" value={customer.location ?? '—'} />
           <Row label="Address" value={customer.address} />
           <Row label="Supervisor" value={customer.supervisor?.fullName ?? '—'} />
@@ -299,21 +304,31 @@ function RecordCollectionModal({
           </select>
         </Field>
 
+        <Field
+          label={
+            form.paymentMode === 'UPI'
+              ? 'Payment screenshot (required)'
+              : 'Payment proof (optional)'
+          }
+          error={fieldErrors.screenshot}
+        >
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-100"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            {form.paymentMode === 'UPI'
+              ? 'Attach the UPI transaction screenshot. PNG, JPEG, or WebP, up to 5 MB.'
+              : 'Optionally attach proof (e.g. a cash-receipt photo). PNG, JPEG, or WebP, up to 5 MB.'}
+          </p>
+        </Field>
+
         {form.paymentMode === 'UPI' && (
-          <>
-            <Field label="Screenshot" error={fieldErrors.screenshot}>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-700 hover:file:bg-brand-100"
-              />
-              <p className="mt-1 text-xs text-slate-500">PNG, JPEG, or WebP, up to 5 MB.</p>
-            </Field>
-            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              UPI collections need Admin approval before they reduce the pending balance.
-            </div>
-          </>
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            UPI collections need Admin approval before they reduce the pending balance.
+          </div>
         )}
 
         <Field label="Remarks (optional)" error={fieldErrors.remarks}>

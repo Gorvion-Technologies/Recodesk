@@ -7,10 +7,12 @@ export interface CreateCustomerInput {
   address: string;
   loanAccountNumber: string;
   originalLoanAmount: number;
+  installmentAmount: number;
+  tenureMonths?: number;
   product: Product;
   location?: string;
   remarks?: string;
-  supervisorId?: string;
+  collectorId?: string;
 }
 
 export interface CustomerDetail extends CustomerSummary {

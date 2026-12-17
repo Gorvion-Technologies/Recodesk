@@ -9,9 +9,11 @@ import {
 } from '../api/collections';
 import { listUsers } from '../api/users';
 import { apiErrorMessage } from '../api/client';
+import { downloadExport, type ExportFormat } from '../api/export';
 import { formatDateTime, formatMoney } from '../lib/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { ScreenshotPreview } from '../components/ScreenshotPreview';
+import { ExportButtons } from '../components/ExportButtons';
 import { useAuth } from '../auth/AuthContext';
 import type { CollectionRecord, CollectionStatus } from '../types';
 
@@ -22,18 +24,26 @@ export function CollectionsPage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | CollectionStatus>('ALL');
   const [supervisorId, setSupervisorId] = useState<string>('');
   const [collectorId, setCollectorId] = useState<string>('');
+  const [from, setFrom] = useState<string>('');
+  const [to, setTo] = useState<string>('');
   const [preview, setPreview] = useState<string | null>(null);
 
   const status = statusFilter === 'ALL' ? undefined : statusFilter;
+  const filters = {
+    status,
+    supervisorId: supervisorId || undefined,
+    collectorId: collectorId || undefined,
+    from: from || undefined,
+    to: to || undefined,
+  };
   const { data, isLoading, error } = useQuery({
-    queryKey: ['collections', status, supervisorId, collectorId],
-    queryFn: () =>
-      listCollections({
-        status,
-        supervisorId: supervisorId || undefined,
-        collectorId: collectorId || undefined,
-      }),
+    queryKey: ['collections', status, supervisorId, collectorId, from, to],
+    queryFn: () => listCollections(filters),
   });
+
+  const handleExport = async (format: ExportFormat) => {
+    await downloadExport('/collections/export', filters, format, 'collections');
+  };
 
   // Filter dropdowns (only show to Admin/Supervisor for relevance)
   const { data: supervisors } = useQuery({
@@ -51,13 +61,52 @@ export function CollectionsPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-slate-900">Collections</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          {user.role === 'ADMIN' && 'All collections across the system. Approve UPI submissions to apply them to the customer balance.'}
-          {user.role === 'SUPERVISOR' && 'Collections from customers assigned to your team.'}
-          {user.role === 'COLLECTOR' && 'Collections you have recorded.'}
-        </p>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Collections</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {user.role === 'ADMIN' && 'All collections across the system. Approve UPI submissions to apply them to the customer balance.'}
+            {user.role === 'SUPERVISOR' && 'Collections from customers assigned to your team.'}
+            {user.role === 'COLLECTOR' && 'Collections you have recorded.'}
+          </p>
+        </div>
+        <ExportButtons onExport={handleExport} disabled={isLoading || !!error} />
+      </div>
+
+      {/* Date range filter */}
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">From</span>
+          <input
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">To</span>
+          <input
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+          />
+        </label>
+        {(from || to) && (
+          <button
+            type="button"
+            onClick={() => {
+              setFrom('');
+              setTo('');
+            }}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+          >
+            Clear dates
+          </button>
+        )}
       </div>
 
       {/* Filters */}

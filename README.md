@@ -41,7 +41,22 @@ The POC will demonstrate only these 5 flows:
 4. **Auto-calculation of Pending Amount** visible to all 3 roles
 5. **Simple Admin Dashboard** (Total Customers, Total Outstanding, Today's Collection)
 
-Out of scope for POC: Retention/Salary module, advanced reports, charts, follow-up dates, multiple loan providers.
+Out of scope for the original POC: multiple loan providers, push notifications.
+
+### Recovery modules (added)
+
+Three operational modules build on the POC:
+
+1. **Targets & Performance** (`/performance`) — assign each collector a monthly
+   target, then track collected vs. shortfall, which assigned customers paid vs.
+   didn't, and record the **reason** a customer didn't pay (per month).
+2. **Cash Handovers & Advances** (`/remittances`) — log how much a collector
+   collected, handed over to the org, and **retained as an advance** (to be
+   deducted from a future salary). Per-collector ledger with a PENDING →
+   RECOVERED workflow.
+3. **Date / month filters + exports** — every module (Customers, Collections,
+   Performance, Handovers) supports date-range or month filters and one-click
+   **CSV and PDF** export of the filtered data.
 
 ## User Roles
 
@@ -72,6 +87,9 @@ cp .env.example .env
 # 4. Run migrations and seed default users
 npm run prisma:migrate
 npm run db:seed
+# Optional demo data:
+npm run db:seed-sample    # supervisors, collectors, customers, collections
+npm run db:seed-modules   # monthly targets, non-payment reasons, handovers
 
 # 5. Start backend (from apps/backend)
 npm run dev
@@ -89,6 +107,9 @@ Backend will be live at `http://localhost:4000`. Verify with `GET /health`.
 - [x] Docker Postgres setup
 - [x] Backend route implementations (Auth, Users, Customers, Collections, Dashboard)
 - [x] Web admin panel scaffolding (Login + Dashboard wired, rest stubbed)
-- [ ] Web admin: Users / Customers / Collections pages
+- [x] Web admin: Users / Customers / Collections pages
+- [x] Targets & Performance module (targets, paid/unpaid, non-payment reasons)
+- [x] Cash Handovers & Advances module (salary-advance ledger)
+- [x] Date/month filters + CSV & PDF export across modules
 - [ ] Mobile app scaffolding
 - [ ] POC features end-to-end

@@ -6,13 +6,15 @@ interface Props {
   onClose: () => void;
   title: string;
   children: ReactNode;
-  maxWidth?: 'sm' | 'md' | 'lg';
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 }
 
 const widthClass = {
   sm: 'max-w-sm',
   md: 'max-w-md',
   lg: 'max-w-2xl',
+  xl: 'max-w-4xl',
+  '2xl': 'max-w-6xl',
 } as const;
 
 export function Modal({ open, onClose, title, children, maxWidth = 'md' }: Props) {
@@ -50,7 +52,7 @@ export function Modal({ open, onClose, title, children, maxWidth = 'md' }: Props
             <X size={18} />
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="max-h-[80vh] overflow-y-auto px-5 py-4">{children}</div>
       </div>
     </div>
   );

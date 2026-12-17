@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, UserSquare, IndianRupee, LogOut } from 'lucide-react';
+import { LayoutDashboard, Users, UserSquare, IndianRupee, Target, Wallet, LogOut } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../auth/AuthContext';
 import type { Role } from '../types';
@@ -16,6 +16,8 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/users', label: 'Users', icon: Users, roles: ['ADMIN', 'SUPERVISOR'] },
   { to: '/customers', label: 'Customers', icon: UserSquare, roles: ['ADMIN', 'SUPERVISOR', 'COLLECTOR'] },
   { to: '/collections', label: 'Collections', icon: IndianRupee, roles: ['ADMIN', 'SUPERVISOR', 'COLLECTOR'] },
+  { to: '/performance', label: 'Targets', icon: Target, roles: ['ADMIN', 'SUPERVISOR', 'COLLECTOR'] },
+  { to: '/remittances', label: 'Handovers', icon: Wallet, roles: ['ADMIN', 'SUPERVISOR', 'COLLECTOR'] },
 ];
 
 export function Layout() {

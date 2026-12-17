@@ -14,6 +14,8 @@ export interface CollectionFilters {
   status?: CollectionStatus;
   supervisorId?: string;
   collectorId?: string;
+  from?: string;
+  to?: string;
 }
 
 export async function listCollections(filters: CollectionFilters = {}): Promise<CollectionRecord[]> {
@@ -22,6 +24,8 @@ export async function listCollections(filters: CollectionFilters = {}): Promise<
   if (filters.status) params.status = filters.status;
   if (filters.supervisorId) params.supervisorId = filters.supervisorId;
   if (filters.collectorId) params.collectorId = filters.collectorId;
+  if (filters.from) params.from = filters.from;
+  if (filters.to) params.to = filters.to;
   const { data } = await apiClient.get<CollectionRecord[]>('/collections', {
     params: Object.keys(params).length ? params : undefined,
   });

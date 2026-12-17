@@ -8,6 +8,41 @@ import { HttpError } from '../middleware/errorHandler';
 
 export const usersRouter = Router();
 
+// Fields returned for a user, plus the supervisor relation used to derive
+// "reports to". Reporting chain: a Collector reports to their Supervisor, a
+// Supervisor reports to the Admin by default, and the Admin reports to no one.
+const userSelect = {
+  id: true,
+  username: true,
+  fullName: true,
+  role: true,
+  supervisorId: true,
+  createdAt: true,
+  supervisor: { select: { id: true, fullName: true, role: true } },
+} as const;
+
+type ReportsTo = { id: string; fullName: string; role: Role } | null;
+
+// The Admin a Supervisor reports to "by default" is the earliest-created Admin.
+async function getDefaultAdmin(): Promise<ReportsTo> {
+  return prisma.user.findFirst({
+    where: { role: Role.ADMIN },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, fullName: true, role: true },
+  });
+}
+
+// Replaces the raw `supervisor` relation with a derived `reportsTo` target.
+function withReportsTo<
+  T extends { role: Role; supervisor?: { id: string; fullName: string; role: Role } | null }
+>(user: T, defaultAdmin: ReportsTo): Omit<T, 'supervisor'> & { reportsTo: ReportsTo } {
+  const { supervisor, ...rest } = user;
+  let reportsTo: ReportsTo = null;
+  if (user.role === Role.COLLECTOR) reportsTo = supervisor ?? null;
+  else if (user.role === Role.SUPERVISOR) reportsTo = defaultAdmin;
+  return { ...rest, reportsTo };
+}
+
 const createUserSchema = z.object({
   username: z.string().min(3).max(40).regex(/^[a-zA-Z0-9_.-]+$/),
   password: z.string().min(6),
@@ -15,6 +50,8 @@ const createUserSchema = z.object({
   role: z.enum([Role.SUPERVISOR, Role.COLLECTOR]),
   supervisorId: z.string().cuid().optional(),
 });
+
+const reassignSupervisorSchema = z.object({ supervisorId: z.string().cuid('Invalid supervisor') });
 
 // POST /api/users  (Admin) - create supervisor or collector
 usersRouter.post('/', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
@@ -44,13 +81,11 @@ usersRouter.post('/', requireAuth, requireRole(Role.ADMIN), async (req, res) => 
       role: body.role,
       supervisorId: body.role === Role.COLLECTOR ? body.supervisorId : null,
     },
-    select: {
-      id: true, username: true, fullName: true, role: true,
-      supervisorId: true, createdAt: true,
-    },
+    select: userSelect,
   });
 
-  res.status(201).json(user);
+  const defaultAdmin = user.role === Role.SUPERVISOR ? await getDefaultAdmin() : null;
+  res.status(201).json(withReportsTo(user, defaultAdmin));
 });
 
 // GET /api/users  (Admin -> all; Supervisor -> own collectors)
@@ -59,27 +94,25 @@ usersRouter.get('/', requireAuth, async (req, res) => {
   const role = req.query.role as Role | undefined;
 
   if (requester.role === Role.ADMIN) {
-    const users = await prisma.user.findMany({
-      where: role ? { role } : undefined,
-      select: {
-        id: true, username: true, fullName: true, role: true,
-        supervisorId: true, createdAt: true,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-    return res.json(users);
+    const [users, defaultAdmin] = await Promise.all([
+      prisma.user.findMany({
+        where: role ? { role } : undefined,
+        select: userSelect,
+        orderBy: { createdAt: 'desc' },
+      }),
+      getDefaultAdmin(),
+    ]);
+    return res.json(users.map((u) => withReportsTo(u, defaultAdmin)));
   }
 
   if (requester.role === Role.SUPERVISOR) {
+    // A supervisor only sees their own collectors, who all report to them.
     const collectors = await prisma.user.findMany({
       where: { supervisorId: requester.userId, role: Role.COLLECTOR },
-      select: {
-        id: true, username: true, fullName: true, role: true,
-        supervisorId: true, createdAt: true,
-      },
+      select: userSelect,
       orderBy: { createdAt: 'desc' },
     });
-    return res.json(collectors);
+    return res.json(collectors.map((u) => withReportsTo(u, null)));
   }
 
   throw new HttpError(403, 'Forbidden');
@@ -89,13 +122,38 @@ usersRouter.get('/', requireAuth, async (req, res) => {
 usersRouter.get('/:id', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
   const user = await prisma.user.findUnique({
     where: { id: req.params.id },
-    select: {
-      id: true, username: true, fullName: true, role: true,
-      supervisorId: true, createdAt: true,
-    },
+    select: userSelect,
   });
   if (!user) throw new HttpError(404, 'User not found');
-  res.json(user);
+  const defaultAdmin = user.role === Role.SUPERVISOR ? await getDefaultAdmin() : null;
+  res.json(withReportsTo(user, defaultAdmin));
+});
+
+// PATCH /api/users/:id/supervisor  (Admin) — move a Collector to a different
+// Supervisor. The collector's customers move with them so the
+// supervisor -> collector -> customer chain stays consistent.
+usersRouter.patch('/:id/supervisor', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
+  const { supervisorId } = reassignSupervisorSchema.parse(req.body);
+  const collectorId = req.params.id;
+
+  const collector = await prisma.user.findUnique({ where: { id: collectorId } });
+  if (!collector) throw new HttpError(404, 'User not found');
+  if (collector.role !== Role.COLLECTOR) {
+    throw new HttpError(400, 'Only collectors can be reassigned to a supervisor');
+  }
+
+  const supervisor = await prisma.user.findUnique({ where: { id: supervisorId } });
+  if (!supervisor || supervisor.role !== Role.SUPERVISOR) {
+    throw new HttpError(400, 'supervisorId must reference a valid Supervisor');
+  }
+
+  const [updated] = await prisma.$transaction([
+    prisma.user.update({ where: { id: collectorId }, data: { supervisorId }, select: userSelect }),
+    prisma.customer.updateMany({ where: { collectorId }, data: { supervisorId } }),
+  ]);
+
+  // A collector reports to its supervisor, so the admin fallback is irrelevant here.
+  res.json(withReportsTo(updated, null));
 });
 
 // DELETE /api/users/:id  (Admin only)

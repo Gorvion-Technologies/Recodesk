@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
-import { createUser, deleteUser, listUsers, type CreateUserInput } from '../api/users';
+import {
+  createUser,
+  deleteUser,
+  listUsers,
+  reassignSupervisor,
+  type CreateUserInput,
+} from '../api/users';
 import { apiErrorMessage, apiFieldErrors } from '../api/client';
 import { Modal } from '../components/Modal';
 import { formatDate } from '../lib/format';
@@ -12,6 +18,7 @@ export function UsersPage() {
   const { user } = useAuth();
   const [openCreate, setOpenCreate] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<User | null>(null);
   const [filterRole, setFilterRole] = useState<Role | 'ALL'>('ALL');
 
   const queryRole = filterRole === 'ALL' ? undefined : filterRole;
@@ -77,6 +84,7 @@ export function UsersPage() {
         <UsersTable
           users={users}
           onDelete={user.role === 'ADMIN' ? (u) => setDeleteTarget(u) : undefined}
+          onReassign={user.role === 'ADMIN' ? (u) => setReassignTarget(u) : undefined}
         />
       )}
 
@@ -85,6 +93,10 @@ export function UsersPage() {
       {deleteTarget && (
         <DeleteUserModal user={deleteTarget} onClose={() => setDeleteTarget(null)} />
       )}
+
+      {reassignTarget && (
+        <ReassignSupervisorModal user={reassignTarget} onClose={() => setReassignTarget(null)} />
+      )}
     </div>
   );
 }
@@ -92,9 +104,11 @@ export function UsersPage() {
 function UsersTable({
   users,
   onDelete,
+  onReassign,
 }: {
   users: User[];
   onDelete?: (user: User) => void;
+  onReassign?: (user: User) => void;
 }) {
   if (users.length === 0) {
     return (
@@ -111,8 +125,9 @@ function UsersTable({
             <th className="px-4 py-2">Name</th>
             <th className="px-4 py-2">Username</th>
             <th className="px-4 py-2">Role</th>
+            <th className="px-4 py-2">Reports to</th>
             <th className="px-4 py-2">Created</th>
-            {onDelete && <th className="px-4 py-2"></th>}
+            {(onDelete || onReassign) && <th className="px-4 py-2"></th>}
           </tr>
         </thead>
         <tbody>
@@ -125,10 +140,22 @@ function UsersTable({
                   {u.role}
                 </span>
               </td>
+              <td className="px-4 py-2">
+                <ReportsToCell user={u} />
+              </td>
               <td className="px-4 py-2 text-slate-600">{formatDate(u.createdAt)}</td>
-              {onDelete && (
-                <td className="px-4 py-2 text-right">
-                  {u.role !== 'ADMIN' && (
+              {(onDelete || onReassign) && (
+                <td className="px-4 py-2 text-right whitespace-nowrap">
+                  {onReassign && u.role === 'COLLECTOR' && (
+                    <button
+                      type="button"
+                      onClick={() => onReassign(u)}
+                      className="mr-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                    >
+                      <Pencil size={14} /> Supervisor
+                    </button>
+                  )}
+                  {onDelete && u.role !== 'ADMIN' && (
                     <button
                       type="button"
                       onClick={() => onDelete(u)}
@@ -145,6 +172,34 @@ function UsersTable({
       </table>
     </div>
   );
+}
+
+function roleLabel(role: Role): string {
+  return role.charAt(0) + role.slice(1).toLowerCase();
+}
+
+// Shows who a user reports to: Collector -> Supervisor, Supervisor -> Admin,
+// Admin -> top of the chain.
+function ReportsToCell({ user }: { user: User }) {
+  if (user.role === 'ADMIN') {
+    return <span className="text-slate-400">— (top level)</span>;
+  }
+
+  const rt = user.reportsTo;
+  if (rt) {
+    return (
+      <div>
+        <div className="font-medium text-slate-800">{rt.fullName}</div>
+        <div className="text-xs text-slate-400">{roleLabel(rt.role)}</div>
+      </div>
+    );
+  }
+
+  // Supervisors report to the Admin by default, even if none is resolved yet.
+  if (user.role === 'SUPERVISOR') {
+    return <span className="text-slate-500">Admin</span>;
+  }
+  return <span className="text-amber-600">Unassigned</span>;
 }
 
 function DeleteUserModal({ user, onClose }: { user: User; onClose: () => void }) {
@@ -191,6 +246,75 @@ function DeleteUserModal({ user, onClose }: { user: User; onClose: () => void })
           </button>
         </div>
       </div>
+    </Modal>
+  );
+}
+
+function ReassignSupervisorModal({ user, onClose }: { user: User; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [supervisorId, setSupervisorId] = useState(user.reportsTo?.id ?? '');
+  const [error, setError] = useState<string | null>(null);
+
+  const { data: supervisors } = useQuery({
+    queryKey: ['users', 'SUPERVISOR'],
+    queryFn: () => listUsers('SUPERVISOR'),
+  });
+
+  const mutation = useMutation({
+    mutationFn: () => reassignSupervisor(user.id, supervisorId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
+      queryClient.invalidateQueries({ queryKey: ['performance'] });
+      onClose();
+    },
+    onError: (err) => setError(apiErrorMessage(err)),
+  });
+
+  return (
+    <Modal open onClose={onClose} title={`Reassign supervisor — ${user.fullName}`}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(null);
+          if (!supervisorId) {
+            setError('Please choose a supervisor');
+            return;
+          }
+          mutation.mutate();
+        }}
+        className="space-y-4"
+      >
+        <div className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          Currently reports to{' '}
+          <span className="font-medium text-slate-800">{user.reportsTo?.fullName ?? '—'}</span>.
+          This collector’s customers move to the new supervisor too.
+        </div>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-slate-700">New supervisor</span>
+          <select
+            value={supervisorId}
+            onChange={(e) => setSupervisorId(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">Select a supervisor</option>
+            {supervisors?.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.fullName} ({s.username})
+              </option>
+            ))}
+          </select>
+        </label>
+        {error && <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className={btnSecondary}>
+            Cancel
+          </button>
+          <button type="submit" disabled={mutation.isPending} className={btnPrimary}>
+            {mutation.isPending ? 'Saving…' : 'Reassign'}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

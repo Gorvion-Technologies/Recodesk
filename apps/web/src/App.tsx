@@ -7,6 +7,8 @@ import { UsersPage } from './pages/Users';
 import { CustomersPage } from './pages/Customers';
 import { CustomerDetailPage } from './pages/CustomerDetail';
 import { CollectionsPage } from './pages/Collections';
+import { PerformancePage } from './pages/Performance';
+import { RemittancesPage } from './pages/Remittances';
 
 export default function App() {
   return (
@@ -32,6 +34,8 @@ export default function App() {
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/customers/:id" element={<CustomerDetailPage />} />
         <Route path="/collections" element={<CollectionsPage />} />
+        <Route path="/performance" element={<PerformancePage />} />
+        <Route path="/remittances" element={<RemittancesPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

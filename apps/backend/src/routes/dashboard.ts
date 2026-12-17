@@ -3,6 +3,7 @@ import { CollectionStatus, Prisma, Role } from '@prisma/client';
 import { prisma } from '../db/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { totalOutstandingAcrossCustomers } from '../utils/pending';
+import { parseDateRange } from '../utils/period';
 
 export const dashboardRouter = Router();
 
@@ -12,31 +13,46 @@ function startOfToday(): Date {
   return d;
 }
 
-type Range = 'today' | 'week' | 'month' | 'all';
+type Range = 'today' | 'week' | 'month' | 'all' | 'custom';
 
-function resolveRange(range: string | undefined): { start: Date | null; label: Range } {
-  const r = (range as Range) ?? 'today';
+// Resolve the active date window. Presets are open-ended (gte..now); a
+// `range=custom` reads ?from / ?to (YYYY-MM-DD) for an explicit [gte, lt) range.
+function resolveRange(query: Record<string, unknown>): { gte: Date | null; lt: Date | null; label: Range } {
+  const range = ((query.range as string) ?? 'today') as Range;
   const now = new Date();
-  switch (r) {
+
+  if (range === 'custom') {
+    const { range: r } = parseDateRange(query);
+    return { gte: r?.gte ?? null, lt: r?.lt ?? null, label: 'custom' };
+  }
+
+  switch (range) {
     case 'week': {
       const start = new Date(now);
       start.setDate(now.getDate() - 6);
       start.setHours(0, 0, 0, 0);
-      return { start, label: 'week' };
+      return { gte: start, lt: null, label: 'week' };
     }
-    case 'month': {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      return { start, label: 'month' };
-    }
+    case 'month':
+      return { gte: new Date(now.getFullYear(), now.getMonth(), 1), lt: null, label: 'month' };
     case 'all':
-      return { start: null, label: 'all' };
+      return { gte: null, lt: null, label: 'all' };
     case 'today':
     default: {
       const start = new Date(now);
       start.setHours(0, 0, 0, 0);
-      return { start, label: 'today' };
+      return { gte: start, lt: null, label: 'today' };
     }
   }
+}
+
+// Build a collectedAt filter fragment from an optional [gte, lt) window.
+function rangeCollectedAt(gte: Date | null, lt: Date | null): Prisma.CollectionWhereInput {
+  if (!gte && !lt) return {};
+  const collectedAt: Prisma.DateTimeFilter = {};
+  if (gte) collectedAt.gte = gte;
+  if (lt) collectedAt.lt = lt;
+  return { collectedAt };
 }
 
 // Aggregates count only APPROVED collections so PENDING UPI submissions
@@ -51,10 +67,10 @@ async function sumCollections(where: Prisma.CollectionWhereInput): Promise<strin
 
 // GET /api/dashboard/admin?range=today|week|month|all
 dashboardRouter.get('/admin', requireAuth, requireRole(Role.ADMIN), async (req, res) => {
-  const { start, label } = resolveRange(req.query.range as string | undefined);
+  const { gte, lt, label } = resolveRange(req.query as Record<string, unknown>);
   const todayStart = startOfToday();
 
-  const rangeWhere = start ? { collectedAt: { gte: start } } : {};
+  const rangeWhere = rangeCollectedAt(gte, lt);
 
   const [
     totalCustomers,
@@ -143,7 +159,7 @@ dashboardRouter.get(
   requireRole(Role.SUPERVISOR),
   async (req, res) => {
     const supervisorId = req.user!.userId;
-    const { start, label } = resolveRange(req.query.range as string | undefined);
+    const { gte, lt, label } = resolveRange(req.query as Record<string, unknown>);
     const todayStart = startOfToday();
 
     const customers = await prisma.customer.findMany({
@@ -152,9 +168,7 @@ dashboardRouter.get(
     });
     const customerIds = customers.map((c) => c.id);
 
-    const rangeWhere = start
-      ? { collectedAt: { gte: start }, customer: { supervisorId } }
-      : { customer: { supervisorId } };
+    const rangeWhere = { ...rangeCollectedAt(gte, lt), customer: { supervisorId } };
 
     const [assignedCustomers, todaysCollection, rangeCollection, teamCollectionsTotal, pendingRecovery] =
       await Promise.all([
@@ -186,7 +200,7 @@ dashboardRouter.get(
   requireRole(Role.COLLECTOR),
   async (req, res) => {
     const collectorId = req.user!.userId;
-    const { start, label } = resolveRange(req.query.range as string | undefined);
+    const { gte, lt, label } = resolveRange(req.query as Record<string, unknown>);
     const todayStart = startOfToday();
 
     const customers = await prisma.customer.findMany({
@@ -195,9 +209,7 @@ dashboardRouter.get(
     });
     const customerIds = customers.map((c) => c.id);
 
-    const rangeWhere = start
-      ? { collectedAt: { gte: start }, collectedById: collectorId }
-      : { collectedById: collectorId };
+    const rangeWhere = { ...rangeCollectedAt(gte, lt), collectedById: collectorId };
 
     const [assignedCustomers, todaysCollection, rangeCollection, totalRecovery, pendingRecovery] =
       await Promise.all([

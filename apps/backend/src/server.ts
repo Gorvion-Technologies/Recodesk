@@ -12,6 +12,9 @@ import { usersRouter } from './routes/users';
 import { customersRouter } from './routes/customers';
 import { collectionsRouter } from './routes/collections';
 import { dashboardRouter } from './routes/dashboard';
+import { targetsRouter } from './routes/targets';
+import { nonPaymentsRouter } from './routes/nonPayments';
+import { remittancesRouter } from './routes/remittances';
 
 const app = express();
 
@@ -30,6 +33,9 @@ app.use('/api/users', usersRouter);
 app.use('/api/customers', customersRouter);
 app.use('/api/collections', collectionsRouter);
 app.use('/api/dashboard', dashboardRouter);
+app.use('/api/targets', targetsRouter);
+app.use('/api/non-payments', nonPaymentsRouter);
+app.use('/api/remittances', remittancesRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -2,29 +2,23 @@ import { apiClient } from './client';
 import type {
   AdminDashboard,
   CollectorDashboard,
-  DashboardRange,
+  DashboardParams,
   MonthlySeries,
   SupervisorDashboard,
 } from '../types';
 
-export async function fetchAdminDashboard(range: DashboardRange): Promise<AdminDashboard> {
-  const { data } = await apiClient.get<AdminDashboard>('/dashboard/admin', {
-    params: { range },
-  });
+export async function fetchAdminDashboard(params: DashboardParams): Promise<AdminDashboard> {
+  const { data } = await apiClient.get<AdminDashboard>('/dashboard/admin', { params });
   return data;
 }
 
-export async function fetchSupervisorDashboard(range: DashboardRange): Promise<SupervisorDashboard> {
-  const { data } = await apiClient.get<SupervisorDashboard>('/dashboard/supervisor', {
-    params: { range },
-  });
+export async function fetchSupervisorDashboard(params: DashboardParams): Promise<SupervisorDashboard> {
+  const { data } = await apiClient.get<SupervisorDashboard>('/dashboard/supervisor', { params });
   return data;
 }
 
-export async function fetchCollectorDashboard(range: DashboardRange): Promise<CollectorDashboard> {
-  const { data } = await apiClient.get<CollectorDashboard>('/dashboard/collector', {
-    params: { range },
-  });
+export async function fetchCollectorDashboard(params: DashboardParams): Promise<CollectorDashboard> {
+  const { data } = await apiClient.get<CollectorDashboard>('/dashboard/collector', { params });
   return data;
 }
 

@@ -18,24 +18,33 @@ import {
   fetchCollectorDashboard,
   fetchSupervisorDashboard,
 } from '../api/dashboard';
-import { formatDateTime, formatMoney } from '../lib/format';
+import { formatDate, formatDateTime, formatMoney } from '../lib/format';
 import { apiErrorMessage } from '../api/client';
 import { StatusBadge } from '../components/StatusBadge';
 import { ScreenshotPreview } from '../components/ScreenshotPreview';
-import type { CollectionRecord, DashboardRange } from '../types';
+import type { CollectionRecord, DashboardParams, DashboardRange } from '../types';
 
 const RANGE_OPTIONS: { value: DashboardRange; label: string }[] = [
   { value: 'today', label: 'Today' },
   { value: 'week', label: 'Last 7 days' },
   { value: 'month', label: 'This month' },
   { value: 'all', label: 'All time' },
+  { value: 'custom', label: 'Custom' },
 ];
+
+function ymd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export function DashboardPage() {
   const { user } = useAuth();
   const [range, setRange] = useState<DashboardRange>('today');
+  const [from, setFrom] = useState(() => ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  const [to, setTo] = useState(() => ymd(new Date()));
 
   if (!user) return null;
+
+  const params: DashboardParams = range === 'custom' ? { range, from, to } : { range };
 
   return (
     <div>
@@ -49,9 +58,41 @@ export function DashboardPage() {
         <RangeChips value={range} onChange={setRange} />
       </div>
 
-      {user.role === 'ADMIN' && <AdminDashboard range={range} />}
-      {user.role === 'SUPERVISOR' && <SupervisorDashboard range={range} />}
-      {user.role === 'COLLECTOR' && <CollectorDashboard range={range} />}
+      {range === 'custom' && (
+        <CustomRangeBar from={from} to={to} onFrom={setFrom} onTo={setTo} />
+      )}
+
+      {user.role === 'ADMIN' && <AdminDashboard params={params} />}
+      {user.role === 'SUPERVISOR' && <SupervisorDashboard params={params} />}
+      {user.role === 'COLLECTOR' && <CollectorDashboard params={params} />}
+    </div>
+  );
+}
+
+function CustomRangeBar({
+  from,
+  to,
+  onFrom,
+  onTo,
+}: {
+  from: string;
+  to: string;
+  onFrom: (v: string) => void;
+  onTo: (v: string) => void;
+}) {
+  const inputCls =
+    'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500';
+  return (
+    <div className="mb-6 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">From</span>
+        <input type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className={inputCls} />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">To</span>
+        <input type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className={inputCls} />
+      </label>
+      <p className="pb-2 text-xs text-slate-400">Collection total reflects this date range.</p>
     </div>
   );
 }
@@ -84,14 +125,21 @@ function RangeChips({
   );
 }
 
-function rangeLabel(range: DashboardRange): string {
-  return RANGE_OPTIONS.find((o) => o.value === range)?.label ?? range;
+function rangeLabel(params: DashboardParams): string {
+  if (params.range === 'custom') {
+    const { from, to } = params;
+    if (from && to) return `${formatDate(from)} – ${formatDate(to)}`;
+    if (from) return `From ${formatDate(from)}`;
+    if (to) return `Until ${formatDate(to)}`;
+    return 'Custom';
+  }
+  return RANGE_OPTIONS.find((o) => o.value === params.range)?.label ?? params.range;
 }
 
-function AdminDashboard({ range }: { range: DashboardRange }) {
+function AdminDashboard({ params }: { params: DashboardParams }) {
   const dashboard = useQuery({
-    queryKey: ['dashboard', 'admin', range],
-    queryFn: () => fetchAdminDashboard(range),
+    queryKey: ['dashboard', 'admin', params.range, params.from, params.to],
+    queryFn: () => fetchAdminDashboard(params),
   });
   const monthly = useQuery({
     queryKey: ['dashboard', 'admin', 'monthly', 12],
@@ -111,7 +159,7 @@ function AdminDashboard({ range }: { range: DashboardRange }) {
         <StatCard icon={<TrendingDown size={18} />} label="Total Outstanding" value={formatMoney(data.totalOutstanding)} />
         <StatCard
           icon={<IndianRupee size={18} />}
-          label={`Collection (${rangeLabel(range)})`}
+          label={`Collection (${rangeLabel(params)})`}
           value={formatMoney(data.rangeCollection)}
         />
         <StatCard
@@ -172,10 +220,10 @@ function MonthlyChart({ series }: { series: { month: string; amount: string }[] 
   );
 }
 
-function SupervisorDashboard({ range }: { range: DashboardRange }) {
+function SupervisorDashboard({ params }: { params: DashboardParams }) {
   const { data, isLoading, error } = useQuery({
-    queryKey: ['dashboard', 'supervisor', range],
-    queryFn: () => fetchSupervisorDashboard(range),
+    queryKey: ['dashboard', 'supervisor', params.range, params.from, params.to],
+    queryFn: () => fetchSupervisorDashboard(params),
   });
 
   if (isLoading) return <Skeleton />;
@@ -187,7 +235,7 @@ function SupervisorDashboard({ range }: { range: DashboardRange }) {
       <StatCard icon={<UserSquare size={18} />} label="Assigned Customers" value={data.assignedCustomers.toString()} />
       <StatCard
         icon={<IndianRupee size={18} />}
-        label={`Collection (${rangeLabel(range)})`}
+        label={`Collection (${rangeLabel(params)})`}
         value={formatMoney(data.rangeCollection)}
       />
       <StatCard icon={<IndianRupee size={18} />} label="Team Collections (all time)" value={formatMoney(data.teamCollectionsTotal)} />
@@ -196,10 +244,10 @@ function SupervisorDashboard({ range }: { range: DashboardRange }) {
   );
 }
 
-function CollectorDashboard({ range }: { range: DashboardRange }) {
+function CollectorDashboard({ params }: { params: DashboardParams }) {
   const { data, isLoading, error } = useQuery({
-    queryKey: ['dashboard', 'collector', range],
-    queryFn: () => fetchCollectorDashboard(range),
+    queryKey: ['dashboard', 'collector', params.range, params.from, params.to],
+    queryFn: () => fetchCollectorDashboard(params),
   });
 
   if (isLoading) return <Skeleton />;
@@ -211,7 +259,7 @@ function CollectorDashboard({ range }: { range: DashboardRange }) {
       <StatCard icon={<UserSquare size={18} />} label="Assigned Customers" value={data.assignedCustomers.toString()} />
       <StatCard
         icon={<IndianRupee size={18} />}
-        label={`Collection (${rangeLabel(range)})`}
+        label={`Collection (${rangeLabel(params)})`}
         value={formatMoney(data.rangeCollection)}
       />
       <StatCard icon={<IndianRupee size={18} />} label="Total Recovery (all time)" value={formatMoney(data.totalRecovery)} />

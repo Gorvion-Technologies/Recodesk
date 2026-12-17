@@ -54,6 +54,17 @@ model User {
   // Collections performed by this user
   collections  Collection[]
 
+  // Per-customer monthly dues this user planned/adjusted
+  duesCreated        CustomerMonthlyDue[] @relation("DuesCreatedBy")
+
+  // Non-payment reasons this collector logged
+  nonPaymentReports  NonPaymentReport[] @relation("CollectorNonPayments")
+  nonPaymentsCreated NonPaymentReport[] @relation("NonPaymentsCreatedBy")
+
+  // Cash handovers / salary-advance ledger for this collector
+  remittances        Remittance[]       @relation("CollectorRemittances")
+  remittancesCreated Remittance[]       @relation("RemittancesCreatedBy")
+
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -68,6 +79,8 @@ model Customer {
   address            String
   loanAccountNumber  String   @unique
   originalLoanAmount Decimal  @db.Decimal(12, 2)
+  installmentAmount  Decimal  @db.Decimal(12, 2) @default(0) // base monthly EMI
+  tenureMonths       Int? // loan term in months (informational)
   product            Product  @default(OTHERS)
   location           String?
   remarks            String?
@@ -79,6 +92,12 @@ model Customer {
   collector    User?   @relation("CollectorCustomers", fields: [collectorId], references: [id])
 
   collections  Collection[]
+
+  // Planned/adjusted monthly dues (supervisor override of the base installment)
+  monthlyDues       CustomerMonthlyDue[]
+
+  // Per-month records explaining why this customer did not pay
+  nonPaymentReports NonPaymentReport[]
 
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -112,5 +131,100 @@ model Collection {
   @@index([customerId])
   @@index([collectedById])
   @@index([collectedAt])
+  @@index([status])
+}
+
+enum NonPaymentReason {
+  NOT_AVAILABLE         // customer not reachable / not at home
+  REFUSED               // refused to pay
+  FINANCIAL_DIFFICULTY  // unable to pay this month
+  PARTIAL_PROMISE       // promised to pay later
+  DISPUTE               // disputes the amount
+  RELOCATED             // moved away
+  OTHER
+}
+
+enum RemittanceStatus {
+  PENDING    // collector still owes the retained amount
+  RECOVERED  // retained amount deducted from salary / settled
+}
+
+// The amount a specific Customer is expected to pay in a given month.
+// Defaults to the customer's base installmentAmount; a Supervisor/Admin can
+// override it here (e.g. add an arrears top-up) when planning the month.
+// A collector's monthly target = sum of these expected amounts across their
+// assigned customers. One row per customer per (year, month).
+model CustomerMonthlyDue {
+  id             String   @id @default(cuid())
+  customerId     String
+  customer       Customer @relation(fields: [customerId], references: [id])
+  year           Int
+  month          Int // 1-12
+  expectedAmount Decimal  @db.Decimal(12, 2)
+  note           String?
+
+  createdById    String
+  createdBy      User     @relation("DuesCreatedBy", fields: [createdById], references: [id])
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([customerId, year, month])
+  @@index([customerId])
+  @@index([year, month])
+}
+
+// Record of why a specific customer did not pay in a given month.
+// One report per customer per (year, month).
+model NonPaymentReport {
+  id              String           @id @default(cuid())
+  customerId      String
+  customer        Customer         @relation(fields: [customerId], references: [id])
+  collectorId     String
+  collector       User             @relation("CollectorNonPayments", fields: [collectorId], references: [id])
+  year            Int
+  month           Int
+  reason          NonPaymentReason @default(OTHER)
+  note            String?
+  promisedToPayAt DateTime?
+
+  createdById     String
+  createdBy       User             @relation("NonPaymentsCreatedBy", fields: [createdById], references: [id])
+
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([customerId, year, month])
+  @@index([collectorId, year, month])
+  @@index([customerId])
+}
+
+// A cash handover event: the collector collected `collectedAmount`, handed
+// `handedOverAmount` to the organisation, and kept `retainedAmount` as an
+// advance to be deducted from a future salary.
+model Remittance {
+  id               String           @id @default(cuid())
+  collectorId      String
+  collector        User             @relation("CollectorRemittances", fields: [collectorId], references: [id])
+  year             Int
+  month            Int
+  collectedAmount  Decimal          @db.Decimal(12, 2)
+  handedOverAmount Decimal          @db.Decimal(12, 2)
+  retainedAmount   Decimal          @db.Decimal(12, 2) // collectedAmount - handedOverAmount
+  note             String?
+
+  status           RemittanceStatus @default(PENDING)
+  recoveredAt      DateTime?
+  recoveredNote    String?
+
+  createdById      String
+  createdBy        User             @relation("RemittancesCreatedBy", fields: [createdById], references: [id])
+
+  remittedAt       DateTime         @default(now())
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([collectorId])
+  @@index([year, month])
   @@index([status])
 }

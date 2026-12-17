@@ -51,6 +51,13 @@ function customer(
   return { name, mobile, address, loanAmount, product };
 }
 
+// Demo EMI: ~1/20th of the loan, rounded to the nearest ₹100 (so a ₹1,00,000
+// loan ≈ ₹5,000/month), repaid over a 24-month tenure.
+const TENURE_MONTHS = 24;
+function emiFor(loanAmount: number): number {
+  return Math.max(Math.round(loanAmount / 20 / 100) * 100, 500);
+}
+
 const SEED: LocationSeed[] = [
   {
     locationKey: 'CHANDIKHOL',
@@ -377,10 +384,15 @@ async function main() {
           where: { loanAccountNumber: cust.mobile },
         });
         if (existing) {
-          // Backfill product + location on already-seeded customers (from older seed runs).
+          // Backfill product + location + EMI on already-seeded customers (from older seed runs).
           await prisma.customer.update({
             where: { id: existing.id },
-            data: { product: cust.product, location: loc.locationKey },
+            data: {
+              product: cust.product,
+              location: loc.locationKey,
+              installmentAmount: emiFor(cust.loanAmount),
+              tenureMonths: TENURE_MONTHS,
+            },
           });
           skippedCustomers++;
           continue;
@@ -392,6 +404,8 @@ async function main() {
             address: cust.address,
             loanAccountNumber: cust.mobile,
             originalLoanAmount: cust.loanAmount,
+            installmentAmount: emiFor(cust.loanAmount),
+            tenureMonths: TENURE_MONTHS,
             product: cust.product,
             location: loc.locationKey,
             supervisorId: supervisor.id,
